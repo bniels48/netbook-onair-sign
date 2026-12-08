@@ -68,6 +68,9 @@
     <h2>Weather display</h2>
     <div class="dim" style="margin:0 0 8px">When nobody is live and no message is showing, the sign can show the weather: current conditions, high and low, the next five days, a one-line summary, and whether to grab a coat, snowsuit, snow boots or an umbrella.</div>
     <div class="row"><input type="checkbox" id="wxon"><span>Show the weather</span></div>
+    <div class="row"><input type="checkbox" id="wxmoon" checked><span>Show the moon phase</span></div>
+    <div class="row"><input type="checkbox" id="wxaur" checked><span>Show the northern lights forecast</span></div>
+    <div class="dim" style="margin:2px 0 6px">Northern lights come from NOAA's Kp index, judged for your ZIP code: green means it should be visible (clouds aside), yellow means faint and low in the north, red means not visible.</div>
     <label>Temperature units</label>
     <select id="wxunits"><option value="F">Fahrenheit (&deg;F, mph)</option><option value="C">Celsius (&deg;C, km/h)</option></select>
     <label>ZIP code (US)</label>
@@ -410,6 +413,8 @@ function renderCfg() {
   $("wxon").checked = !!cfg.weather.enabled;
   $("wxzip").value = cfg.weather.zip || "";
   $("wxunits").value = cfg.weather.units === "C" ? "C" : "F";
+  $("wxmoon").checked = cfg.weather.moon !== false;
+  $("wxaur").checked = cfg.weather.aurora !== false;
   renderWins();
   if (cfg.weather.zip) checkZip();
 }
@@ -433,7 +438,7 @@ async function saveCfg() {
       muted: $("m").checked,
       sleepIdle: $("sl").checked,
       streamers: cfg.streamers,
-      weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, windows: cfg.weather.windows },
+      weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, moon: $("wxmoon").checked, aurora: $("wxaur").checked, windows: cfg.weather.windows },
     });
     cfg = c; renderCfg();
     setCMsg("Saved. The sign is reloading.", "ok");

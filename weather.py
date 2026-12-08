@@ -3,8 +3,10 @@ the one-line summary, and the "when should the weather show" schedule.
 
 Data: Open-Meteo (https://open-meteo.com, free, no key) and zippopotam.us (ZIP -> lat/lon). US units.
 """
+import calendar
 import copy
 import json
+import math
 import re
 import threading
 import time
@@ -24,6 +26,8 @@ DEFAULT_WEATHER = {
     "enabled": False,
     "zip": "",
     "units": "F",
+    "moon": True,
+    "aurora": True,
     "windows": [],                  # no windows = show the weather at all times
 }
 
@@ -77,7 +81,8 @@ def clean_config(w):
             continue
         windows.append({"days": days, "start": _hhmm(x.get("start"), "06:00"), "end": _hhmm(x.get("end"), "22:00")})
     units = "C" if str(w.get("units", "F")).upper() == "C" else "F"
-    return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units, "windows": windows}
+    return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units,
+            "moon": bool(w.get("moon", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
 
 
 def _mins(s):
@@ -240,6 +245,74 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
     }
 
 
+# ---------------- moon ----------------
+SYNODIC = 29.530588853                                   # days from new moon to new moon
+NEW_MOON_REF = calendar.timegm((2000, 1, 6, 18, 14, 0))   # a known new moon (UTC)
+
+
+def moon_info(now_ts):
+    """Phase of the moon from the mean lunar cycle (good to roughly half a day, plenty for a door sign)."""
+    frac = (((now_ts - NEW_MOON_REF) / 86400.0) % SYNODIC) / SYNODIC          # 0 new, 0.5 full
+    illum = (1 - math.cos(2 * math.pi * frac)) / 2
+    name = "New moon"
+    for limit, label in ((0.03, "New moon"), (0.22, "Waxing crescent"), (0.28, "First quarter"),
+                         (0.47, "Waxing gibbous"), (0.53, "Full moon"), (0.72, "Waning gibbous"),
+                         (0.78, "Last quarter"), (0.97, "Waning crescent"), (1.01, "New moon")):
+        if frac < limit:
+            name = label
+            break
+    to_full = ((0.5 - frac) % 1.0) * SYNODIC
+    to_new = ((1.0 - frac) % 1.0) * SYNODIC
+    event, d = ("Full moon", to_full) if to_full <= to_new else ("New moon", to_new)
+    n = int(round(d))
+    when = "today" if n == 0 else "tomorrow" if n == 1 else "in %d days" % n
+    return {"name": name, "illum": int(round(illum * 100)), "frac": round(frac, 4), "next": "%s %s" % (event, when)}
+
+
+# ---------------- northern lights ----------------
+# NOAA's Kp index (0-9) says how far south the aurora reaches. Where that is depends on your
+# *geomagnetic* latitude, so we convert the ZIP's location and compare it with the oval's edge.
+KP_NOW = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
+KP_FORECAST = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json"
+POLE = (math.radians(80.65), math.radians(-72.68))        # geomagnetic north pole (dipole approximation)
+GREEN_MARGIN = -1.0       # oval edge within 1 degree of you or south of you: should be visible
+YELLOW_MARGIN = -4.5      # oval edge up to 4.5 degrees north of you: faint, low on the northern horizon
+AURORA_LABELS = {"red": "Not visible", "yellow": "Faint, low in the north", "green": "Should be visible"}
+KP_STALE_AFTER = 30 * 60
+
+
+def geomag_lat(lat, lon):
+    p, l = math.radians(lat), math.radians(lon)
+    s = math.sin(p) * math.sin(POLE[0]) + math.cos(p) * math.cos(POLE[0]) * math.cos(l - POLE[1])
+    return math.degrees(math.asin(max(-1.0, min(1.0, s))))
+
+
+def aurora_level(kp, glat):
+    edge = 66.5 - 2.1 * kp           # geomagnetic latitude of the oval's equatorward edge at this Kp
+    m = glat - edge
+    return "green" if m >= GREEN_MARGIN else "yellow" if m >= YELLOW_MARGIN else "red"
+
+
+def _utc(tag):
+    return calendar.timegm(time.strptime(tag, "%Y-%m-%dT%H:%M:%S"))
+
+
+def aurora_view(kp_now, forecast, now_ts, lat, lon):
+    """forecast = NOAA's 3-hour rows [{time_tag (UTC, start of the 3 hours), kp}]."""
+    glat = geomag_lat(lat, lon)
+    peak = kp_now
+    for r in forecast or []:
+        try:
+            start = _utc(r["time_tag"])
+            if start + 10800 > now_ts and start <= now_ts + 86400:
+                peak = max(peak, float(r["kp"]))
+        except Exception:
+            continue
+    level, plevel = aurora_level(kp_now, glat), aurora_level(peak, glat)
+    return {"ok": True, "kp": round(kp_now, 1), "level": level, "label": AURORA_LABELS[level],
+            "peak": round(peak, 1), "peakLevel": plevel, "glat": round(glat, 1)}
+
+
 # ---------------- network ----------------
 def http_json(url, timeout=15):
     req = urllib.request.Request(url, headers=UA)
@@ -282,6 +355,10 @@ class Fetcher(threading.Thread):
         self.error = None
         self.geo = {}
         self.next_try = 0.0
+        self.kp_now = None
+        self.kp_fc = []
+        self.kp_t = 0.0
+        self.next_kp = 0.0
 
     def run(self):
         while True:
@@ -290,6 +367,10 @@ class Fetcher(threading.Thread):
             except Exception as e:           # offline, API hiccup: keep the old data, try again soon
                 self.error = str(e)[:120]
                 self.next_try = time.time() + RETRY_AFTER
+            try:
+                self.space_tick()
+            except Exception:
+                self.next_kp = time.time() + RETRY_AFTER
             time.sleep(15)
 
     def tick(self):
@@ -307,11 +388,51 @@ class Fetcher(threading.Thread):
         self.raw, self.place, self.t, self.error = raw, place, time.time(), None
         self.next_try = time.time() + REFRESH_EVERY
 
+    def space_tick(self):
+        """Northern lights data (NOAA), refreshed every 5 minutes while that display is on."""
+        w = self.get_config()["weather"]
+        if not (w["enabled"] and w.get("aurora", True) and w["zip"]) or w["zip"] not in self.geo:
+            return
+        if time.time() < self.next_kp:
+            return
+        vals = []
+        try:
+            rows = http_json(KP_NOW)
+            vals = [r["estimated_kp"] for r in rows[-5:] if isinstance(r.get("estimated_kp"), (int, float))]
+        except Exception:
+            pass
+        fc = []
+        try:
+            fc = http_json(KP_FORECAST)
+        except Exception:
+            pass
+        now = None
+        if vals:
+            now = sum(vals) / len(vals)
+        else:                                  # fall back to the newest 3-hour reading
+            seen = [r for r in fc if r.get("observed") in ("observed", "estimated") and _utc(r["time_tag"]) <= time.time()]
+            if seen:
+                now = float(seen[-1]["kp"])
+        if now is None:
+            raise OSError("no Kp data")
+        self.kp_now, self.kp_fc, self.kp_t = now, fc, time.time()
+        self.next_kp = time.time() + 5 * 60
+
     def view(self, now_ts=None):
         now_ts = now_ts or time.time()
         if not self.raw or time.time() - self.t > STALE_AFTER:
             return None
-        return make_view(self.raw, self.place, self.zip, now_ts, self.t, self.get_config()["weather"].get("units", "F"))
+        w = self.get_config()["weather"]
+        v = make_view(self.raw, self.place, self.zip, now_ts, self.t, w.get("units", "F"))
+        if w.get("moon", True):
+            v["moon"] = moon_info(now_ts)
+        if w.get("aurora", True):
+            geo = self.geo.get(self.zip)
+            if geo and self.kp_now is not None and time.time() - self.kp_t < KP_STALE_AFTER:
+                v["aurora"] = aurora_view(self.kp_now, self.kp_fc, now_ts, geo[0], geo[1])
+            else:
+                v["aurora"] = {"ok": False}
+        return v
 
     def active_now(self, windows, now_ts=None):
         """True when weather should be on screen right now (enabled, fresh data, inside a window)."""

@@ -30,7 +30,7 @@
 
   /* ---------- weather screen ---------- */
   #wx { display: none; position: fixed; inset: 0; z-index: 5; flex-direction: column; justify-content: space-between;
-        padding: 3vh 5vw 3.2vh; color: #fff; --wx1: #2f6fb5; --wx2: #8cc4f0; background: linear-gradient(var(--wx1), var(--wx2)); }
+        padding: 2.4vh 5vw 2.6vh; color: #fff; --wx1: #2f6fb5; --wx2: #8cc4f0; background: linear-gradient(var(--wx1), var(--wx2)); }
   body.weather #wx { display: flex; }
   #wx.t-clear-night { --wx1: #0b1030; --wx2: #3a3f8f; }
   #wx.t-cloud { --wx1: #4b5666; --wx2: #9aa7b8; }
@@ -41,29 +41,42 @@
   #wxTop { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.6vh; font-weight: 600; opacity: .92; }
   #wxPlace { font-size: 3vh; font-weight: 800; letter-spacing: .02em; }
   #wxHero { display: flex; align-items: center; justify-content: center; gap: 3vw; }
-  #wxIcon { width: 22vh; height: 22vh; flex: none; }
-  #wxTemp { font-size: 19vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
+  #wxIcon { width: 18vh; height: 18vh; flex: none; }
+  #wxTemp { font-size: 16vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
   #wxTemp .u { font-size: 6vh; font-weight: 300; opacity: .65; vertical-align: top; margin-left: .6vw; position: relative; top: 1.2vh; }
-  #wxCond { text-align: center; font-size: 4.4vh; font-weight: 700; }
-  #wxFeels { text-align: center; font-size: 2.5vh; opacity: .85; margin-top: .6vh; }
-  #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 4.6vh; font-weight: 700; }
+  #wxCond { text-align: center; font-size: 4vh; font-weight: 700; }
+  #wxFeels { text-align: center; font-size: 2.3vh; opacity: .85; margin-top: .4vh; }
+  #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 4.2vh; font-weight: 700; }
   #wxHL b { font-size: 2.4vh; font-weight: 700; opacity: .75; margin-right: .6vw; letter-spacing: .08em; }
-  #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.6vh 4vw 1.8vh; text-align: center; }
-  #wxLabel { font-size: 2vh; font-weight: 800; letter-spacing: .18em; opacity: .7; margin-bottom: .6vh; }
-  #wxSumText { font-size: 3.4vh; font-weight: 600; line-height: 1.2; }
-  #wxGear { display: flex; justify-content: center; align-items: center; gap: 3vw; min-height: 11.5vh; }
-  .gear { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.14); border-radius: 2vh; padding: 1vh 3.2vw .8vh; min-width: 24vw; }
-  .gear svg { width: 7.2vh; height: 7.2vh; }
-  .gear span { font-size: 2.1vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-top: .3vh; }
+  #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.1vh 4vw 1.3vh; text-align: center; }
+  #wxLabel { font-size: 1.8vh; font-weight: 800; letter-spacing: .18em; opacity: .7; margin-bottom: .3vh; }
+  #wxSumText { font-size: 3.1vh; font-weight: 600; line-height: 1.18; }
+  #wxGear { display: flex; justify-content: center; align-items: center; gap: 2vw; min-height: 9.6vh; }
+  .gear { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.14); border-radius: 2vh; padding: .7vh 2.2vw .6vh; min-width: 24vw; }
+  .gear svg { width: 5.8vh; height: 5.8vh; }
+  .gear span { white-space: nowrap; font-size: 1.9vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-top: .3vh; }
   #wxNone { display: flex; align-items: center; gap: 2vw; font-size: 2.8vh; font-weight: 600; opacity: .9; }
-  #wxNone svg { width: 6vh; height: 6vh; }
-  #wxDays { display: flex; justify-content: space-between; background: rgba(0,0,0,.18); border-radius: 2.2vh; padding: 1.4vh 1vw; }
+  #wxNone svg { width: 5vh; height: 5vh; }
+  #wxDays { display: flex; justify-content: space-between; background: rgba(0,0,0,.18); border-radius: 2.2vh; padding: 1vh 1vw; }
   .day { flex: 1; text-align: center; }
-  .day .dn { font-size: 2.3vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
-  .day svg { width: 7vh; height: 7vh; margin: .2vh 0; }
-  .day .dh { font-size: 3vh; font-weight: 700; }
-  .day .dl { font-size: 2.5vh; opacity: .65; }
-  .day .dp { font-size: 1.9vh; color: #9fd8ff; height: 2.4vh; margin-top: .3vh; }
+  .day .dn { font-size: 2.1vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .day svg { width: 5.8vh; height: 5.8vh; margin: .1vh 0; }
+  .day .dh { font-size: 2.8vh; font-weight: 700; }
+  .day .dl { font-size: 2.3vh; opacity: .65; }
+  .day .dp { font-size: 1.8vh; color: #9fd8ff; height: 2.2vh; margin-top: .2vh; }
+  /* ---------- moon + northern lights ---------- */
+  #wx { --aur-r: #ff7b7b; --aur-y: #ffd23f; --aur-g: #5df08a; }
+  #wxSky { display: flex; gap: 2.5vw; }
+  .skycard { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2.4vw; background: rgba(0,0,0,.26); border-radius: 2.2vh; padding: .9vh 2.6vw; }
+  .skycard svg { width: 6.4vh; height: 6.4vh; flex: none; }
+  .skycard .st { min-width: 0; line-height: 1.15; }
+  .skycard .sk { font-size: 1.6vh; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .65; }
+  .skycard .sv { font-size: 2.5vh; font-weight: 800; margin-top: .2vh; }
+  .skycard .ss { font-size: 1.8vh; opacity: .85; margin-top: .2vh; }
+  #wxAur { flex-direction: column; align-items: flex-start; gap: 0; justify-content: center; }
+  #wxAur .sv { font-size: 3.5vh; line-height: 1; }
+  .lv-red { color: var(--aur-r); } .lv-yellow { color: var(--aur-y); } .lv-green { color: var(--aur-g); }
+  .gone { opacity: .55; }
 </style>
 </head>
 <body>
@@ -74,6 +87,7 @@
   <div id="wxHL"><span><b>HIGH</b><span id="wxHi"></span></span><span><b>LOW</b><span id="wxLo"></span></span></div>
   <div id="wxSum"><div id="wxLabel"></div><div id="wxSumText"></div></div>
   <div id="wxGear"></div>
+  <div id="wxSky"></div>
   <div id="wxDays"></div>
 </div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -201,9 +215,47 @@ function renderWeather() {
              mk("dp", x.pop >= 20 ? x.pop + "%" : ""));
     days.append(d);
   });
+  renderSky(v);
   tickClock();
   const vh = window.innerHeight / 100;
-  fit($("wxSumText"), 3.4 * vh, 12, 10.5 * vh, 0);
+  fit($("wxSumText"), 3.1 * vh, 12, 8.4 * vh, 0);
+}
+function moonSvg(frac) {
+  // Northern-hemisphere view: the right side lights up while waxing, the left while waning.
+  const s = document.createElementNS(SVGNS, "svg"); s.setAttribute("viewBox", "0 0 64 64");
+  const base = document.createElementNS(SVGNS, "circle");
+  base.setAttribute("cx", 32); base.setAttribute("cy", 32); base.setAttribute("r", 30);
+  base.setAttribute("fill", "#2a3050"); base.setAttribute("stroke", "rgba(255,255,255,.35)"); base.setAttribute("stroke-width", 1.5);
+  s.append(base);
+  const c = Math.cos(2 * Math.PI * frac), left = frac >= 0.5, crescent = c > 0, rx = 30 * Math.abs(c);
+  const outer = left ? 0 : 1, term = (crescent ? 0 : 1) ^ (left ? 1 : 0);
+  const lit = document.createElementNS(SVGNS, "path");
+  lit.setAttribute("d", "M32 2A30 30 0 0 " + outer + " 32 62A" + rx.toFixed(2) + " 30 0 0 " + term + " 32 2Z");
+  lit.setAttribute("fill", "#F4EFD0"); s.append(lit);
+  return s;
+}
+function renderSky(v) {
+  const box = document.getElementById("wxSky"); box.textContent = "";
+  const mk = (cls, t) => { const e = document.createElement("div"); e.className = cls; e.textContent = t; return e; };
+  if (v.moon) {
+    const card = document.createElement("div"); card.className = "skycard";
+    const st = document.createElement("div"); st.className = "st";
+    st.append(mk("sk", "Moon"), mk("sv", v.moon.name), mk("ss", v.moon.illum + "% lit \u00B7 " + v.moon.next));
+    card.append(moonSvg(v.moon.frac), st); box.append(card);
+  }
+  if (v.aurora) {
+    const a = v.aurora, card = document.createElement("div"); card.className = "skycard"; card.id = "wxAur";
+    card.append(mk("sk", "Northern lights"));
+    if (a.ok) {
+      const row = mk("sv lv-" + a.level, "Kp " + a.kp.toFixed(1));
+      const lab = mk("ss lv-" + a.level, a.label);
+      const peak = mk("ss", "Next 24 h peak: "); const pv = document.createElement("b");
+      pv.className = "lv-" + a.peakLevel; pv.textContent = "Kp " + a.peak.toFixed(1); peak.append(pv);
+      card.append(row, lab, peak);
+    } else { card.classList.add("gone"); card.append(mk("sv", "\u2014"), mk("ss", "Data unavailable")); }
+    box.append(card);
+  }
+  box.style.display = (v.moon || v.aurora) ? "flex" : "none";
 }
 function tickClock() {
   const t = document.getElementById("wxTime"), n = new Date();
