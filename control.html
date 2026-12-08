@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door Sign Control</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 60px; background: #14161a; color: #fff; font-family: system-ui, Arial, sans-serif; max-width: 520px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  #cur { color: #9aa3b2; margin-bottom: 18px; font-size: 15px; }
+  button { width: 100%; padding: 16px; margin: 6px 0; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px; color: #fff; background: #c40f26; }
+  button.alt { background: #2d3340; }
+  button.auto { background: #1f7a3d; }
+  button.small { padding: 10px; font-size: 14px; }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; color: #9aa3b2; }
+  input, select { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; border: 1px solid #333a47; background: #1d2128; color: #fff; }
+  input[type=checkbox] { width: auto; margin-right: 8px; transform: scale(1.4); }
+  hr { border: 0; border-top: 1px solid #2a2f3a; margin: 22px 0; }
+  details { background: #1a1d23; border-radius: 12px; padding: 12px 14px; }
+  summary { font-weight: 700; font-size: 17px; cursor: pointer; }
+  .card { border: 1px solid #2a2f3a; border-radius: 12px; padding: 4px 12px 12px; margin: 12px 0; }
+  .card h3 { font-size: 15px; margin: 10px 0 0; color: #cfd6e4; }
+  .row { display: flex; align-items: center; margin: 14px 0 4px; font-size: 16px; }
+  #msg { color: #7fd69a; margin-top: 8px; min-height: 20px; }
+  .hint { font-size: 13px; color: #7d8696; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <h1>Door Sign</h1>
+  <div id="cur">loading…</div>
+
+  <button class="auto" onclick="auto()">Back to automatic (follows OBS)</button>
+  <hr>
+
+  <label>How long?</label>
+  <select id="mins">
+    <option value="30">30 minutes</option>
+    <option value="60" selected>1 hour</option>
+    <option value="120">2 hours</option>
+    <option value="0">Until I clear it</option>
+  </select>
+
+  <button onclick="setManual('Do Not Disturb','Unavailable')">DO NOT DISTURB - UNAVAILABLE</button>
+  <button onclick="setManual('On a Call','Please Be Quiet')">ON A CALL - PLEASE BE QUIET</button>
+  <button onclick="setManual('Busy','Knock First')">BUSY - KNOCK FIRST</button>
+
+  <label>Custom top text</label>
+  <input id="t" maxlength="60" placeholder="Recording">
+  <label>Custom bottom text</label>
+  <input id="f" maxlength="80" placeholder="Do Not Enter">
+  <button class="alt" onclick="setManual($('t').value, $('f').value)">Show custom message</button>
+
+  <hr>
+  <details>
+    <summary>Streamers &amp; settings</summary>
+    <div id="list"></div>
+    <button class="alt small" onclick="addStreamer()">+ Add streamer</button>
+
+    <label>Max video quality</label>
+    <select id="q">
+      <option value="0">No video (banner only)</option>
+      <option value="160">160p (lightest)</option>
+      <option value="360">360p</option>
+      <option value="480">480p</option>
+      <option value="720">720p</option>
+    </select>
+    <div class="row"><input type="checkbox" id="m" checked><span>Mute the stream</span></div>
+    <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
+
+    <button onclick="saveCfg()">Save settings</button>
+    <div id="msg"></div>
+    <div class="hint">Saving reloads the sign automatically.</div>
+  </details>
+
+  <p style="text-align:center;margin-top:26px"><a href="/network" style="color:#7fb0ff;font-size:16px">Network settings (Wi-Fi)</a></p>
+
+<script>
+const $ = id => document.getElementById(id);
+let cfg = { streamers: [], maxHeight: 360, muted: true };
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return r.json();
+}
+
+/* ---------- manual status ---------- */
+async function refresh() {
+  try {
+    const s = await api("/state");
+    if (s.mode === "manual") {
+      const until = s.until ? " (until " + new Date(s.until * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ")" : "";
+      $("cur").textContent = "Showing: " + s.title + " / " + s.footer + until;
+    } else {
+      $("cur").textContent = "Automatic (follows OBS)";
+    }
+  } catch (e) {
+    $("cur").textContent = "Can't reach the sign";
+  }
+}
+function setManual(title, footer) {
+  api("/set", { mode: "manual", title, footer, minutes: parseInt($("mins").value, 10) }).then(refresh);
+}
+function auto() { api("/set", { mode: "auto" }).then(refresh); }
+
+/* ---------- settings ---------- */
+function field(card, label, key, i, placeholder, type) {
+  const l = document.createElement("label"); l.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = type || "text"; inp.placeholder = placeholder || "";
+  inp.value = cfg.streamers[i][key] || "";
+  inp.autocapitalize = "off"; inp.autocomplete = "off";
+  inp.addEventListener("input", () => { cfg.streamers[i][key] = inp.value; });
+  card.append(l, inp);
+}
+
+function renderCfg() {
+  const box = $("list"); box.innerHTML = "";
+  cfg.streamers.forEach((s, i) => {
+    const card = document.createElement("div"); card.className = "card";
+    const h = document.createElement("h3"); h.textContent = "Streamer " + (i + 1);
+    card.append(h);
+    field(card, "Name (shown on the sign)", "name", i, "Streamer 1");
+    field(card, "OBS address (IP:port)", "obs", i, "192.168.1.50:4455");
+    field(card, "OBS WebSocket password", "password", i, "", "password");
+    field(card, "Twitch channel", "twitch", i, "channelname");
+    const rm = document.createElement("button");
+    rm.className = "alt small"; rm.textContent = "Remove";
+    rm.onclick = () => { cfg.streamers.splice(i, 1); renderCfg(); };
+    card.append(rm);
+    box.append(card);
+  });
+  $("q").value = String(cfg.maxHeight === 0 ? 0 : (cfg.maxHeight || 360));
+  $("m").checked = cfg.muted !== false;
+  $("sl").checked = cfg.sleepIdle !== false;
+}
+
+function addStreamer() {
+  cfg.streamers.push({ name: "", obs: "", password: "", twitch: "" });
+  renderCfg();
+}
+
+async function loadCfg() {
+  try { cfg = await api("/config"); } catch (e) { /* keep defaults */ }
+  renderCfg();
+}
+
+async function saveCfg() {
+  $("msg").textContent = "Saving…";
+  try {
+    cfg = await api("/config", {
+      maxHeight: parseInt($("q").value, 10),
+      muted: $("m").checked,
+      sleepIdle: $("sl").checked,
+      streamers: cfg.streamers,
+    });
+    renderCfg();
+    $("msg").textContent = "Saved. The sign is reloading.";
+  } catch (e) {
+    $("msg").textContent = "Couldn't save. Is the sign reachable?";
+  }
+}
+
+refresh();
+loadCfg();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

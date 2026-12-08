@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>On Air Door Sign</title>
+<style>
+  :root { --red: #e0112b; --idle: #2b2f36; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; color: #fff; font-family: system-ui, "Segoe UI", Arial, sans-serif; cursor: none; overflow: hidden; }
+  #frame { height: 100%; display: flex; flex-direction: column; border: 28px solid var(--idle); transition: border-color .4s; }
+  body.live #frame { border-color: var(--red); animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { border-color: var(--red); } 50% { border-color: #7a0a17; } }
+  #banner, #footer { text-align: center; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; background: var(--red); display: none; }
+  #banner { font-size: clamp(28px, 7vh, 64px); padding: .15em 0; }
+  #footer { font-size: clamp(22px, 5.5vh, 48px); padding: .12em 0; }
+  body.live #banner, body.live #footer { display: block; }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; position: relative; }
+  #player { display: none; width: 100%; height: 100%; }
+  #player iframe { border: 0; width: 100%; height: 100%; }
+  body.live #player { display: block; }
+  #idle { text-align: center; color: #6b7280; }
+  #idle h1 { font-size: clamp(28px, 8vh, 72px); font-weight: 300; }
+  #idle p { margin-top: .6em; font-size: 14px; opacity: .6; }
+  body.live #idle { display: none; }
+  #bigmsg { display: none; text-align: center; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; font-size: clamp(36px, 13vh, 130px); padding: 0 .5em; }
+  body.showbig #bigmsg { display: block; }
+  body.showbig #player { display: none; }
+  body.manual.nostream #banner { display: none; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="banner">&#9679; On Air</div>
+  <div id="stage">
+    <div id="idle"><h1>Come on in</h1><p id="status">connecting…</p></div>
+    <div id="player"></div>
+    <div id="bigmsg"></div>
+  </div>
+  <div id="footer">Do Not Disturb</div>
+</div>
+
+<script src="https://player.twitch.tv/js/embed/v1.js"></script>
+<script>
+// Settings (streamers, quality, mute) are edited from the phone control page and saved on the netbook.
+const CONFIG = { maxHeight: 360, muted: true, reloadAfterMs: 20000, streamers: [] };
+
+const statusEl = document.getElementById("status");
+let shown = null, reloadTimer = null, manual = null, cfgRev = null;
+
+async function sha256b64(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+let awake = true;
+function render() {
+  const live = CONFIG.streamers.filter(s => s.liveSince);
+  const latest = live.sort((a, b) => b.liveSince - a.liveSince)[0] || null;
+
+  awake = !!latest || !!manual;
+  document.body.classList.toggle("live", !!latest || !!manual);
+  document.body.classList.toggle("manual", !!manual);
+  document.body.classList.toggle("nostream", !latest);
+  document.getElementById("banner").textContent = manual ? manual.title : "\u25CF On Air";
+  document.getElementById("footer").textContent = manual ? manual.footer : "Do Not Disturb";
+  const novideo = CONFIG.maxHeight === 0;
+  document.body.classList.toggle("showbig", !latest && !!manual);
+  document.getElementById("bigmsg").textContent = manual ? manual.title : "";
+
+  if (!CONFIG.streamers.length) {
+    statusEl.textContent = "No streamers set up yet. Add them on the control page.";
+  } else {
+    const connected = CONFIG.streamers.filter(s => s.connected).length;
+    statusEl.textContent = `OBS connected: ${connected}/${CONFIG.streamers.length}`;
+  }
+
+  if (latest === shown) return;
+  shown = latest;
+  clearTimeout(reloadTimer);
+  if (!latest || novideo) { stopPlayer(); return; }
+
+  startPlayer(latest);
+  reloadTimer = setTimeout(() => { if (shown === latest) startPlayer(latest); }, CONFIG.reloadAfterMs);
+}
+
+let twitchPlayer = null;
+
+function stopPlayer() {
+  twitchPlayer = null;
+  document.getElementById("player").innerHTML = "";
+}
+
+function startPlayer(s) {
+  stopPlayer();
+  if (typeof Twitch === "undefined") return;   // Twitch script didn't load (no internet?)
+  twitchPlayer = new Twitch.Player("player", {
+    channel: s.twitch,
+    parent: [location.hostname],
+    muted: CONFIG.muted,
+    autoplay: true,
+    width: "100%",
+    height: "100%",
+  });
+  const p = twitchPlayer;
+  p.addEventListener(Twitch.Player.PLAYING, () => capQuality(p));
+}
+
+// Pick the best quality at or under CONFIG.maxHeight (falls back to the lowest available).
+function capQuality(p) {
+  try {
+    const opts = (p.getQualities() || [])
+      .map(q => (typeof q === "string" ? q : (q.group || q.name || "")))
+      .map(id => ({ id, h: parseInt((id.match(/^(\d+)p/) || [])[1], 10) }))
+      .filter(o => o.h);
+    if (!opts.length) return;
+    const ok = opts.filter(o => o.h <= CONFIG.maxHeight).sort((a, b) => b.h - a.h);
+    const pick = ok[0] || opts.sort((a, b) => a.h - b.h)[0];
+    if (p.getQuality() !== pick.id) p.setQuality(pick.id);
+  } catch (e) { /* ignore */ }
+}
+
+function setLive(s, active) {
+  if (active && !s.liveSince) s.liveSince = Date.now();
+  if (!active) s.liveSince = null;
+  render();
+}
+
+function connect(s) {
+  let ws;
+  try { ws = new WebSocket("ws://" + s.obs); } catch (e) { return setTimeout(() => connect(s), 5000); }
+
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    const d = msg.d || {};
+    if (msg.op === 0) {                       // Hello
+      const ident = { op: 1, d: { rpcVersion: 1, eventSubscriptions: 64 } }; // 64 = Outputs events only
+      if (d.authentication) {
+        const secret = await sha256b64(s.password + d.authentication.salt);
+        ident.d.authentication = await sha256b64(secret + d.authentication.challenge);
+      }
+      ws.send(JSON.stringify(ident));
+    } else if (msg.op === 2) {                // Identified
+      s.connected = true; render();
+      ws.send(JSON.stringify({ op: 6, d: { requestType: "GetStreamStatus", requestId: "init" } }));
+    } else if (msg.op === 7 && d.requestId === "init" && d.requestStatus && d.requestStatus.result) {
+      setLive(s, !!d.responseData.outputActive);
+    } else if (msg.op === 5 && d.eventType === "StreamStateChanged") {
+      setLive(s, !!d.eventData.outputActive);
+    }
+  };
+  ws.onclose = () => { s.connected = false; setLive(s, false); setTimeout(() => connect(s), 5000); };
+  ws.onerror = () => ws.close();
+}
+
+// Poll the server: manual override + "did the settings change?" (if so, reload the page)
+async function pollState() {
+  // tell the server whether the sign has anything to show (a watcher on the netbook sleeps the screen when not)
+  fetch("/awake", { method: "POST", body: JSON.stringify({ awake }) }).catch(() => {});
+  try {
+    const r = await fetch("/state", { cache: "no-store" });
+    const s = await r.json();
+    if (cfgRev !== null && s.cfgRev !== cfgRev) { location.reload(); return; }
+    const m = s.mode === "manual" ? { mode: s.mode, title: s.title, footer: s.footer, until: s.until } : null;
+    if (JSON.stringify(m) !== JSON.stringify(manual)) { manual = m; render(); }
+  } catch (e) { /* server hiccup, try again next tick */ }
+}
+
+async function boot() {
+  try {
+    const r = await fetch("/config", { cache: "no-store" });
+    const c = await r.json();
+    cfgRev = c.rev;
+    CONFIG.maxHeight = c.maxHeight === 0 ? 0 : (c.maxHeight || 360);
+    CONFIG.muted = c.muted !== false;
+    CONFIG.streamers = c.streamers || [];
+  } catch (e) { setTimeout(boot, 3000); return; }
+  CONFIG.streamers.forEach(connect);
+  render();
+  pollState();
+  setInterval(pollState, 2000);
+}
+boot();
+</script>
+</body>
+</html>

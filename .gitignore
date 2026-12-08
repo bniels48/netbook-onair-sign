@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+config.json
+state.json
+*.bak*
+ssh/
+*.key

@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""Root helper for the door sign network page (server.py calls it through sudo).
+
+Usage: doorsign-net status | scan | connect | forget | apply | down
+JSON in on stdin (connect only), JSON out on stdout. Never runs a shell.
+"""
+import hashlib
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+CONF = "/etc/wpa_supplicant/doorsign.conf"
+STANZA = "/etc/network/interfaces.d/doorsign-wifi"
+APPLY = "/run/doorsign-net.json"
+ETH = "enp2s0"
+ETH_STANZA = os.environ.get("DOORSIGN_ETH_STANZA", "/etc/network/interfaces.d/doorsign-eth")
+RESOLV = os.environ.get("DOORSIGN_RESOLV", "/etc/resolv.conf")
+STATE_DIR = os.environ.get("DOORSIGN_STATE_DIR", "/var/lib/doorsign-net")
+ETH_TIMEOUT = int(os.environ.get("DOORSIGN_ETH_TIMEOUT", "90"))
+
+
+def run(cmd, timeout=20):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout, r.stderr
+    except Exception as e:
+        return 1, "", str(e)
+
+
+def write_file(path, text, mode):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def wifi_iface():
+    forced = os.environ.get("DOORSIGN_IFACE")
+    if forced:
+        return forced
+    try:
+        for n in sorted(os.listdir("/sys/class/net")):
+            if os.path.isdir("/sys/class/net/%s/wireless" % n):
+                return n
+    except OSError:
+        pass
+    return None
+
+
+def decode_ssid(s):
+    """iw prints non-printable bytes as \\xNN."""
+    raw = re.sub(rb"\\x([0-9a-fA-F]{2})",
+                 lambda m: bytes([int(m.group(1), 16)]),
+                 s.encode("utf-8", "replace"))
+    return raw.decode("utf-8", "replace")
+
+
+def ip_info(iface):
+    rc, out, _ = run(["ip", "-j", "-4", "addr", "show", "dev", iface])
+    try:
+        d = json.loads(out)[0]
+        ips = ["%s/%s" % (a["local"], a["prefixlen"]) for a in d.get("addr_info", [])]
+        return {"state": d.get("operstate", "UNKNOWN"), "ips": ips}
+    except Exception:
+        return {"state": "missing", "ips": []}
+
+
+def wifi_link(iface):
+    rc, out, _ = run(["iw", "dev", iface, "link"])
+    if rc != 0 or "Not connected" in out or "Connected to" not in out:
+        return None
+    m = re.search(r"SSID: (.*)", out)
+    g = re.search(r"signal: (-?\d+)", out)
+    return {"ssid": decode_ssid(m.group(1)) if m else "",
+            "signal": int(g.group(1)) if g else None}
+
+
+def saved_network():
+    try:
+        conf = open(CONF).read()
+        m = re.search(r"^\s*ssid=([0-9a-fA-F]+)\s*$", conf, re.M)
+        ssid = bytes.fromhex(m.group(1)).decode("utf-8", "replace") if m else None
+    except OSError:
+        return None
+    mode = "dhcp"
+    try:
+        if "inet static" in open(STANZA).read():
+            mode = "static"
+    except OSError:
+        pass
+    return {"ssid": ssid, "mode": mode}
+
+
+def set_apply(state, ssid, message):
+    try:
+        write_file(APPLY, json.dumps({"state": state, "ssid": ssid,
+                                      "message": message, "t": int(time.time())}), 0o644)
+    except OSError:
+        pass
+
+
+def get_apply():
+    try:
+        d = json.load(open(APPLY))
+        if d.get("state") == "applying" and time.time() - d.get("t", 0) > 180:
+            d["state"] = "failed"
+            d["message"] = "Timed out while connecting"
+        return d
+    except Exception:
+        return None
+
+
+def state_path(name):
+    return os.path.join(STATE_DIR, name)
+
+
+def read_state(name, max_age=None):
+    try:
+        d = json.load(open(state_path(name)))
+        if max_age is not None and time.time() - d.get("t", 0) > max_age:
+            return None
+        return d
+    except Exception:
+        return None
+
+
+def write_state(name, obj):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    write_file(state_path(name), json.dumps(obj), 0o600)
+
+
+def drop_state(*names):
+    for n in names:
+        try:
+            os.remove(state_path(n))
+        except OSError:
+            pass
+
+
+def eth_config():
+    try:
+        txt = open(ETH_STANZA).read()
+    except OSError:
+        return None
+    mode = "static" if re.search(r"iface\s+%s\s+inet\s+static" % ETH, txt) else "dhcp"
+    cfg = {"mode": mode}
+    for key in ("address", "gateway"):
+        m = re.search(r"^\s*%s\s+(\S+)" % key, txt, re.M)
+        if m:
+            cfg[key] = m.group(1)
+    try:
+        cfg["dns"] = re.findall(r"^nameserver\s+(\S+)", open(RESOLV).read(), re.M)
+    except OSError:
+        cfg["dns"] = []
+    return cfg
+
+
+def eth_pending_view():
+    p = read_state("eth-pending.json")
+    if not p:
+        return None
+    left = int(p.get("deadline", 0) - time.time())
+    if left < -30:                      # watchdog died; do not show a stale prompt forever
+        drop_state("eth-pending.json")
+        return None
+    return {"seconds_left": max(0, left)}
+
+
+def status():
+    iface = wifi_iface()
+    w = {"present": bool(iface), "iface": iface,
+         "firmware": os.path.isdir("/lib/firmware/b43")}
+    if iface:
+        info = ip_info(iface)
+        link = wifi_link(iface)
+        w.update({"ips": info["ips"], "up": info["state"] != "DOWN",
+                  "connected": bool(link),
+                  "ssid": link["ssid"] if link else None,
+                  "signal": link["signal"] if link else None})
+    w["saved"] = saved_network()
+    eth = ip_info(ETH)
+    try:
+        eth["cable"] = open("/sys/class/net/%s/carrier" % ETH).read().strip() == "1"
+    except OSError:
+        eth["cable"] = False
+    eth["config"] = eth_config()
+    eth["pending"] = eth_pending_view()
+    eth["result"] = read_state("eth-result.json", max_age=120)
+    return {"wifi": w, "eth": eth, "apply": get_apply()}
+
+
+def scan():
+    iface = wifi_iface()
+    if not iface:
+        return {"error": "No Wi-Fi card found. Is the driver/firmware installed?"}
+    run(["ip", "link", "set", iface, "up"])
+    out = ""
+    for attempt in range(4):
+        rc, out, err = run(["iw", "dev", iface, "scan"], 30)
+        if rc == 0 and out:
+            break
+        time.sleep(2)
+    else:
+        return {"error": "Scan failed: %s" % (err.strip()[-120:] or "no response")}
+    blocks, cur = [], None
+    for line in out.splitlines():
+        if line.startswith("BSS "):
+            cur = {"ssid": "", "dbm": -100.0, "privacy": False, "rsn": False,
+                   "wpa": False, "psk": False, "sae": False}
+            blocks.append(cur)
+            continue
+        if cur is None:
+            continue
+        s = line.strip()
+        if s.startswith("signal:"):
+            try:
+                cur["dbm"] = float(s.split()[1])
+            except (IndexError, ValueError):
+                pass
+        elif s.startswith("SSID:"):
+            cur["ssid"] = decode_ssid(s[5:].lstrip(" "))
+        elif s.startswith("capability:") and "Privacy" in s:
+            cur["privacy"] = True
+        elif s.startswith("RSN:"):
+            cur["rsn"] = True
+        elif s.startswith("WPA:"):
+            cur["wpa"] = True
+        elif s.startswith("* Authentication suites:"):
+            if "PSK" in s:
+                cur["psk"] = True
+            if "SAE" in s:
+                cur["sae"] = True
+    best = {}
+    for b in blocks:
+        name = b["ssid"]
+        if not name or "\x00" in name or not name.strip():
+            continue                      # hidden networks
+        if name in best and best[name]["dbm"] >= b["dbm"]:
+            continue
+        best[name] = b
+    nets = []
+    for name, b in best.items():
+        if b["rsn"] or b["wpa"]:
+            if b["sae"] and not b["psk"]:
+                sec, ok = "WPA3 (not supported)", False
+            else:
+                sec, ok = ("WPA2" if b["rsn"] else "WPA"), True
+        elif b["privacy"]:
+            sec, ok = "WEP (not supported)", False
+        else:
+            sec, ok = "Open", True
+        nets.append({"ssid": name, "signal": max(0, min(100, int(2 * (b["dbm"] + 100)))),
+                     "security": sec, "ok": ok, "secured": sec != "Open"})
+    nets.sort(key=lambda n: -n["signal"])
+    return {"networks": nets[:30]}
+
+
+def fail(msg):
+    return {"error": msg}
+
+
+def build_eth(data):
+    mode = data.get("mode")
+    if mode not in ("dhcp", "static"):
+        return fail("Pick Automatic (DHCP) or Fixed address"), None, []
+    lines = ["# managed by the door sign network page", "auto %s" % ETH]
+    dns = []
+    if mode == "dhcp":
+        lines += ["iface %s inet dhcp" % ETH]
+    else:
+        try:
+            ifc = ipaddress.IPv4Interface(str(data.get("address", "")).strip())
+            gw = ipaddress.IPv4Address(str(data.get("gateway", "")).strip())
+            if gw not in ifc.network:
+                return fail("Gateway is not inside that network"), None, []
+            if ifc.ip in (ifc.network.network_address, ifc.network.broadcast_address) \
+                    and ifc.network.prefixlen < 31:
+                return fail("That address is the network or broadcast address"), None, []
+            for d in re.split(r"[,\s]+", str(data.get("dns", "")).strip()):
+                if d:
+                    dns.append(str(ipaddress.IPv4Address(d)))
+        except ValueError:
+            return fail("Check the IP address (like 10.0.0.11/24), gateway and DNS"), None, []
+        lines += ["iface %s inet static" % ETH, "    address %s" % ifc, "    gateway %s" % gw]
+    lines += ["iface %s inet6 auto" % ETH, ""]
+    return None, "\n".join(lines), dns
+
+
+def reload_eth():
+    run(["ifdown", "--force", ETH], 30)
+    run(["ifup", ETH], 100)
+
+
+def eth_apply(data):
+    err, stanza, dns = build_eth(data)
+    if err:
+        return err
+    if data.get("dry_run"):
+        return {"dry_run": True, "stanza": stanza, "dns": dns}
+    if eth_pending_view():
+        return fail("A previous change is still waiting. Tap Keep or Revert first.")
+    os.makedirs(STATE_DIR, exist_ok=True)
+    drop_state("eth-confirm", "eth-revert", "eth-result.json")
+    for src, name in ((ETH_STANZA, "eth-prev.stanza"), (RESOLV, "eth-prev.resolv")):
+        try:
+            shutil.copyfile(src, state_path(name))
+        except OSError:
+            write_file(state_path(name), "", 0o600)
+    write_file(ETH_STANZA, stanza, 0o644)
+    if data.get("mode") == "static" and dns:
+        write_file(RESOLV, "".join("nameserver %s\n" % d for d in dns), 0o644)
+    write_state("eth-pending.json", {"deadline": time.time() + ETH_TIMEOUT + 120})
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "eth_watch"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"ok": True, "pending_seconds": ETH_TIMEOUT}
+
+
+def eth_watch():
+    """Detached: apply the new Ethernet config, then roll back unless it is confirmed in time."""
+    time.sleep(2)                       # let the HTTP reply get out first
+    reload_eth()
+    deadline = time.time() + ETH_TIMEOUT
+    write_state("eth-pending.json", {"deadline": deadline})
+    outcome = "reverted"
+    while time.time() < deadline:
+        if os.path.exists(state_path("eth-confirm")):
+            outcome = "kept"
+            break
+        if os.path.exists(state_path("eth-revert")):
+            break
+        time.sleep(1)
+    if outcome == "reverted":
+        for name, dst in (("eth-prev.stanza", ETH_STANZA), ("eth-prev.resolv", RESOLV)):
+            try:
+                txt = open(state_path(name)).read()
+                if txt:
+                    write_file(dst, txt, 0o644)
+            except OSError:
+                pass
+        reload_eth()
+    drop_state("eth-pending.json", "eth-confirm", "eth-revert", "eth-prev.stanza", "eth-prev.resolv")
+    write_state("eth-result.json", {"state": outcome, "t": int(time.time())})
+    return {}
+
+
+def eth_mark(name):
+    if not eth_pending_view():
+        return fail("Nothing is waiting")
+    write_state(name, {"t": int(time.time())})
+    return {"ok": True}
+
+
+def build_connect(data):
+    iface = wifi_iface()
+    if not iface:
+        return fail("No Wi-Fi card found. Is the driver/firmware installed?"), None, None
+    ssid = data.get("ssid")
+    if not isinstance(ssid, str) or not (1 <= len(ssid.encode("utf-8")) <= 32) \
+            or any(ord(c) < 32 or ord(c) == 127 for c in ssid):
+        return fail("Network name must be 1 to 32 characters"), None, None
+    psk = data.get("psk") or ""
+    if not isinstance(psk, str):
+        return fail("Bad password"), None, None
+    if psk:
+        if re.fullmatch(r"[0-9a-fA-F]{64}", psk):
+            psk_hex = psk.lower()
+        elif 8 <= len(psk) <= 63 and all(32 <= ord(c) <= 126 for c in psk):
+            psk_hex = hashlib.pbkdf2_hmac("sha1", psk.encode(), ssid.encode("utf-8"),
+                                          4096, 32).hex()
+        else:
+            return fail("Password must be 8 to 63 characters"), None, None
+    else:
+        psk_hex = None
+    mode = data.get("mode", "dhcp")
+    if mode not in ("dhcp", "static"):
+        return fail("Bad address mode"), None, None
+    addr = gw = None
+    dns = []
+    if mode == "static":
+        try:
+            ifc = ipaddress.IPv4Interface(str(data.get("address", "")).strip())
+            gw_ip = ipaddress.IPv4Address(str(data.get("gateway", "")).strip())
+            if gw_ip not in ifc.network:
+                return fail("Gateway is not inside that network"), None, None
+            for d in re.split(r"[,\s]+", str(data.get("dns", "")).strip()):
+                if d:
+                    dns.append(str(ipaddress.IPv4Address(d)))
+            addr, gw = str(ifc), str(gw_ip)
+        except ValueError:
+            return fail("Check the IP address, gateway and DNS"), None, None
+    conf = ["# managed by the door sign network page", "update_config=0", "country=US",
+            "network={", "    ssid=%s" % ssid.encode("utf-8").hex()]
+    if psk_hex:
+        conf += ["    key_mgmt=WPA-PSK", "    psk=%s" % psk_hex]
+    else:
+        conf += ["    key_mgmt=NONE"]
+    if data.get("hidden"):
+        conf += ["    scan_ssid=1"]
+    conf += ["}", ""]
+    stanza = ["# managed by the door sign network page", "allow-hotplug %s" % iface]
+    if mode == "dhcp":
+        stanza += ["iface %s inet dhcp" % iface]
+    else:
+        stanza += ["iface %s inet static" % iface, "    address %s" % addr,
+                   "    gateway %s" % gw]
+    stanza += ["    wpa-conf %s" % CONF, "    metric 600", ""]
+    return None, "\n".join(conf), ("\n".join(stanza), dns)
+
+
+def connect(data):
+    err, conf, st = build_connect(data)
+    if err:
+        return err
+    stanza, dns = st
+    if data.get("dry_run"):
+        return {"dry_run": True, "conf": conf, "stanza": stanza, "dns": dns}
+    write_file(CONF, conf, 0o600)
+    write_file(STANZA, stanza, 0o644)
+    if dns:
+        write_file("/etc/resolv.conf", "".join("nameserver %s\n" % d for d in dns), 0o644)
+    set_apply("applying", data.get("ssid"), "")
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "apply"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"ok": True, "applying": True}
+
+
+def teardown(iface):
+    """Shut the Wi-Fi interface fully down, even if ifupdown thinks it never came up."""
+    run(["ifdown", "--force", iface], 30)
+    run(["ip", "addr", "flush", "dev", iface])
+    run(["ip", "link", "set", iface, "down"])
+
+
+def apply():
+    iface = wifi_iface()
+    sv = saved_network() or {}
+    ssid = sv.get("ssid")
+    if not iface:
+        set_apply("failed", ssid, "No Wi-Fi card found")
+        return {}
+    teardown(iface)
+    rc, out, err = run(["ifup", iface], 110)
+    time.sleep(2)
+    info, link = ip_info(iface), wifi_link(iface)
+    if link and info["ips"]:
+        set_apply("connected", link["ssid"], ", ".join(info["ips"]))
+    else:
+        tail = (err or out).strip().splitlines()[-1:] or [""]
+        set_apply("failed", ssid, "Could not connect. Wrong password, out of range, "
+                                  "or the router refused it. %s" % tail[0][:120])
+    return {}
+
+
+def down():
+    iface = wifi_iface()
+    if iface:
+        teardown(iface)
+    return {}
+
+
+def forget():
+    # shut the interface down first, while its config still exists, then delete the config
+    down()
+    for p in (CONF, STANZA, APPLY):
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return {"ok": True}
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if os.geteuid() != 0 and not os.environ.get("DOORSIGN_TEST"):
+        print(json.dumps(fail("must run as root")))
+        return
+    try:
+        data = json.loads(sys.stdin.read() or "{}") if cmd in ("connect", "eth_apply") else {}
+        if not isinstance(data, dict):
+            data = {}
+        fn = {"status": status, "scan": scan, "forget": forget,
+              "apply": apply, "down": down}.get(cmd)
+        if cmd == "connect":
+            result = connect(data)
+        elif cmd == "eth_apply":
+            result = eth_apply(data)
+        elif cmd == "eth_confirm":
+            result = eth_mark("eth-confirm")
+        elif cmd == "eth_revert":
+            result = eth_mark("eth-revert")
+        elif cmd == "eth_watch":
+            result = eth_watch()
+        elif fn:
+            result = fn()
+        else:
+            result = fail("unknown command")
+    except Exception as e:
+        result = fail("helper error: %s" % e)
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

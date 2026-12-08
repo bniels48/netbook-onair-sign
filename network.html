@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door Sign Network</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 60px; background: #14161a; color: #fff; font-family: system-ui, Arial, sans-serif; max-width: 520px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; color: #cfd6e4; }
+  a { color: #7fb0ff; }
+  .card { background: #1a1d23; border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .card b { display: block; font-size: 13px; color: #9aa3b2; font-weight: 600; margin-bottom: 2px; text-transform: uppercase; letter-spacing: .04em; }
+  .big { font-size: 17px; }
+  .dim { color: #8e97a8; font-size: 13px; margin-top: 4px; }
+  .ok { color: #7fd69a; } .bad { color: #ff8a8a; } .warn { color: #f2c46d; }
+  button { width: 100%; padding: 15px; margin: 6px 0; font-size: 17px; font-weight: 700; border: 0; border-radius: 12px; color: #fff; background: #c40f26; }
+  button.alt { background: #2d3340; }
+  button.go { background: #1f7a3d; }
+  button:disabled { opacity: .5; }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; color: #9aa3b2; }
+  input, select { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; border: 1px solid #333a47; background: #1d2128; color: #fff; }
+  input[type=checkbox] { width: auto; margin-right: 8px; transform: scale(1.3); }
+  .row { display: flex; align-items: center; margin: 12px 0 2px; font-size: 15px; }
+  .net { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; margin: 6px 0; background: #1d2128; border: 1px solid #333a47; border-radius: 10px; cursor: pointer; }
+  .net.sel { border-color: #7fb0ff; background: #212a38; }
+  .net.no { opacity: .5; }
+  .net .n { font-size: 16px; word-break: break-all; }
+  .net .s { font-size: 12px; color: #8e97a8; white-space: nowrap; margin-left: 10px; text-align: right; }
+  #msg { margin-top: 10px; min-height: 22px; font-size: 15px; }
+  #static, #estatic { display: none; }
+</style>
+</head>
+<body>
+  <h1>Network</h1>
+  <div class="dim"><a href="/">&larr; Door sign control</a></div>
+
+  <div class="card"><b>Ethernet</b><div id="eth" class="big">loading&hellip;</div></div>
+  <div class="card"><b>Wi-Fi</b><div id="wifi" class="big">loading&hellip;</div><div id="wifi2" class="dim"></div></div>
+  <div id="applybox" class="card" style="display:none"><b>Connection attempt</b><div id="apply" class="big"></div></div>
+
+  <h2>Connect to Wi-Fi</h2>
+  <button class="alt" id="scanbtn" onclick="scan()">Scan for networks</button>
+  <div id="nets"></div>
+
+  <label>Network name</label>
+  <input id="ssid" placeholder="Tap one above, or type a name" autocapitalize="off" autocomplete="off" autocorrect="off">
+  <div class="row"><input type="checkbox" id="hidden"><span>Hidden network</span></div>
+
+  <label>Password (leave empty for an open network)</label>
+  <input id="psk" type="password" autocomplete="off" autocapitalize="off">
+  <div class="row"><input type="checkbox" id="show" onchange="document.getElementById('psk').type=this.checked?'text':'password'"><span>Show password</span></div>
+
+  <label>IP address</label>
+  <select id="mode" onchange="document.getElementById('static').style.display=this.value==='static'?'block':'none'">
+    <option value="dhcp">Automatic (DHCP)</option>
+    <option value="static">Fixed address</option>
+  </select>
+  <div id="static">
+    <label>Address with prefix</label><input id="addr" placeholder="10.0.0.12/24" autocapitalize="off">
+    <label>Gateway</label><input id="gw" placeholder="10.0.0.1" autocapitalize="off">
+    <label>DNS server</label><input id="dns" placeholder="10.0.0.52" autocapitalize="off">
+  </div>
+
+  <button class="go" id="connbtn" onclick="connect()">Save and connect</button>
+  <button class="alt" id="forgetbtn" onclick="forget()" style="display:none">Forget saved network</button>
+  <div id="msg"></div>
+
+  <h2>Ethernet settings</h2>
+  <div id="ethpending" class="card" style="display:none">
+    <b>Keep these settings?</b>
+    <div class="big" id="ethtimer"></div>
+    <div class="dim">If you can read this, the new settings work. Tap Keep, or they roll back on their own.</div>
+    <button class="go" onclick="ethConfirm()">Keep these settings</button>
+    <button class="alt" onclick="ethRevert()">Revert now</button>
+  </div>
+  <label>Address mode</label>
+  <select id="emode" onchange="document.getElementById('estatic').style.display=this.value==='static'?'block':'none'">
+    <option value="dhcp">Automatic (DHCP)</option>
+    <option value="static">Fixed address</option>
+  </select>
+  <div id="estatic">
+    <label>Address with prefix</label><input id="eaddr" placeholder="10.0.0.11/24" autocapitalize="off">
+    <label>Gateway</label><input id="egw" placeholder="10.0.0.1" autocapitalize="off">
+    <label>DNS server</label><input id="edns" placeholder="10.0.0.52" autocapitalize="off">
+  </div>
+  <button id="ethbtn" onclick="ethApply()">Apply to Ethernet</button>
+  <div id="ethmsg"></div>
+  <div class="dim">After you apply, the wired connection restarts for a moment. If the address changes, reopen this page at the new address (or <b>doorsign.local</b>) and tap <b>Keep these settings</b> within 90 seconds. If you don't, it goes back to what it was, so a typo can't lock you out.</div>
+
+  <div class="dim" style="margin-top:22px">
+    This sign's Wi-Fi card is a Broadcom BCM4311: 2.4 GHz only, WPA or WPA2 passwords (no WPA3).<br><br>
+    Keep the Ethernet cable plugged in until Wi-Fi shows <span class="ok">connected</span> here. If you open this page over Wi-Fi and change it, you'll lose the connection and may need the cable back.
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let selected = null, busy = false;
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  return r.json();
+}
+function setMsg(text, cls) { const m = $("msg"); m.textContent = text || ""; m.className = cls || ""; }
+function bars(sig) { return sig == null ? "" : (sig >= 70 ? "strong" : sig >= 40 ? "ok signal" : "weak"); }
+
+function render(s) {
+  if (!s || s.error) { $("eth").textContent = "Can't read network status"; return; }
+  const e = s.eth || {};
+  $("eth").textContent = "";
+  const es = document.createElement("span");
+  es.className = e.cable ? "ok" : "warn";
+  es.textContent = e.cable ? "Cable connected" : "No cable";
+  $("eth").append(es, document.createTextNode((e.ips && e.ips.length) ? "  ·  " + e.ips.join(", ") : ""));
+
+  const w = s.wifi || {};
+  $("wifi2").textContent = "";
+  if (!w.present) {
+    $("wifi").innerHTML = "";
+    const sp = document.createElement("span"); sp.className = "bad";
+    sp.textContent = "No Wi-Fi card detected";
+    $("wifi").append(sp);
+    $("wifi2").textContent = w.firmware ? "The driver didn't start. Try rebooting." : "The Wi-Fi firmware isn't installed.";
+  } else if (w.connected) {
+    $("wifi").innerHTML = "";
+    const sp = document.createElement("span"); sp.className = "ok"; sp.textContent = "Connected";
+    $("wifi").append(sp, document.createTextNode("  ·  " + (w.ssid || "")));
+    $("wifi2").textContent = (w.ips || []).join(", ") + (w.signal != null ? "  ·  " + w.signal + " dBm" : "");
+  } else {
+    $("wifi").innerHTML = "";
+    const sp = document.createElement("span"); sp.className = "warn"; sp.textContent = "Not connected";
+    $("wifi").append(sp);
+    if (w.saved && w.saved.ssid) $("wifi2").textContent = "Saved network: " + w.saved.ssid;
+  }
+  $("forgetbtn").style.display = (w.saved && w.saved.ssid) ? "block" : "none";
+
+  const a = s.apply;
+  if (a && a.state) {
+    $("applybox").style.display = "block";
+    const t = $("apply"); t.textContent = "";
+    const sp = document.createElement("span");
+    if (a.state === "applying") { sp.className = "warn"; sp.textContent = "Connecting to " + (a.ssid || "") + "…"; }
+    else if (a.state === "connected") { sp.className = "ok"; sp.textContent = "Connected to " + (a.ssid || "") + "  " + (a.message || ""); }
+    else { sp.className = "bad"; sp.textContent = (a.message || "Failed"); }
+    t.append(sp);
+    busy = a.state === "applying";
+  } else { $("applybox").style.display = "none"; busy = false; }
+  $("connbtn").disabled = busy;
+  renderEth(s);
+}
+
+let ethLoaded = false, ethPending = false, wifiUp = false;
+function renderEth(s) {
+  const e = s.eth || {}, w = s.wifi || {};
+  wifiUp = !!w.connected;
+  if (!ethLoaded && e.config) {
+    ethLoaded = true;
+    $("emode").value = e.config.mode || "dhcp";
+    $("eaddr").value = e.config.address || ""; $("egw").value = e.config.gateway || "";
+    $("edns").value = (e.config.dns || []).join(", ");
+    $("estatic").style.display = $("emode").value === "static" ? "block" : "none";
+  }
+  ethPending = !!e.pending;
+  $("ethpending").style.display = ethPending ? "block" : "none";
+  if (ethPending) $("ethtimer").textContent = "Rolling back in " + e.pending.seconds_left + " seconds";
+  $("ethbtn").disabled = ethPending;
+  if (e.result && !ethPending) {
+    const k = e.result.state === "kept";
+    $("ethmsg").textContent = k ? "Ethernet settings saved." : "Ethernet settings were rolled back to what they were.";
+    $("ethmsg").className = k ? "ok" : "warn";
+  }
+}
+
+async function ethApply() {
+  const mode = $("emode").value;
+  const body = { mode };
+  if (mode === "static") { body.address = $("eaddr").value; body.gateway = $("egw").value; body.dns = $("edns").value; }
+  const warn = wifiUp ? "Change the Ethernet settings now?" :
+    "Wi-Fi is NOT connected, so the cable is your only link. If these settings break it, you'll be cut off until it rolls back in about 90 seconds. Continue?";
+  if (!confirm(warn)) return;
+  $("ethmsg").textContent = "Applying\u2026"; $("ethmsg").className = "";
+  try {
+    const r = await api("/net/eth", body);
+    if (r.error) { $("ethmsg").textContent = r.error; $("ethmsg").className = "bad"; return; }
+    $("ethmsg").textContent = "Applied. Reopen this page and tap Keep within 90 seconds.";
+    $("ethmsg").className = "warn";
+    ethPending = true;
+  } catch (e) { $("ethmsg").textContent = "Couldn't reach the sign", $("ethmsg").className = "bad"; }
+}
+async function ethConfirm() {
+  try { const r = await api("/net/eth/confirm", {}); $("ethmsg").textContent = r.error || "Saved."; $("ethmsg").className = r.error ? "bad" : "ok"; } catch (e) {}
+}
+async function ethRevert() {
+  try { const r = await api("/net/eth/revert", {}); $("ethmsg").textContent = r.error || "Rolling back\u2026"; $("ethmsg").className = r.error ? "bad" : "warn"; } catch (e) {}
+}
+
+async function refresh() {
+  try { render(await api("/net/status")); } catch (e) { $("eth").textContent = "Can't reach the sign"; }
+  setTimeout(refresh, (busy || ethPending) ? 1500 : 4000);
+}
+
+async function scan() {
+  const btn = $("scanbtn"); btn.disabled = true; btn.textContent = "Scanning…";
+  $("nets").textContent = "";
+  try {
+    const r = await api("/net/scan");
+    if (r.error) { setMsg(r.error, "bad"); }
+    else {
+      setMsg("");
+      if (!r.networks.length) setMsg("No networks found. Try again.", "warn");
+      r.networks.forEach(n => {
+        const d = document.createElement("div");
+        d.className = "net" + (n.ok ? "" : " no");
+        const l = document.createElement("div"); l.className = "n"; l.textContent = n.ssid;
+        const rt = document.createElement("div"); rt.className = "s";
+        rt.textContent = n.security + "  ·  " + n.signal + "%";
+        d.append(l, rt);
+        d.onclick = () => {
+          if (!n.ok) { setMsg(n.ssid + " uses " + n.security + ".", "warn"); return; }
+          selected = n.ssid; $("ssid").value = n.ssid;
+          $("hidden").checked = false;
+          document.querySelectorAll(".net").forEach(x => x.classList.remove("sel"));
+          d.classList.add("sel"); $("psk").focus();
+        };
+        $("nets").append(d);
+      });
+    }
+  } catch (e) { setMsg("Scan failed", "bad"); }
+  btn.disabled = false; btn.textContent = "Scan again";
+}
+
+async function connect() {
+  const ssid = $("ssid").value.trim();
+  if (!ssid) { setMsg("Pick or type a network name first.", "warn"); return; }
+  const mode = $("mode").value;
+  const body = { ssid, psk: $("psk").value, hidden: $("hidden").checked, mode };
+  if (mode === "static") { body.address = $("addr").value; body.gateway = $("gw").value; body.dns = $("dns").value; }
+  setMsg("Saving…");
+  try {
+    const r = await api("/net/connect", body);
+    if (r.error) { setMsg(r.error, "bad"); return; }
+    setMsg("Saved. Connecting now. This can take up to a minute.", "ok");
+    busy = true; $("connbtn").disabled = true;
+  } catch (e) { setMsg("Couldn't reach the sign", "bad"); }
+}
+
+async function forget() {
+  if (!confirm("Forget the saved Wi-Fi network?")) return;
+  try { const r = await api("/net/forget", {}); setMsg(r.error || "Forgotten.", r.error ? "bad" : "ok"); } catch (e) { setMsg("Couldn't reach the sign", "bad"); }
+}
+
+refresh();
+</script>
+</body>
+</html>
