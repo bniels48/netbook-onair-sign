@@ -76,7 +76,7 @@
     <h3>Show it during these times</h3>
     <div id="wins"></div>
     <button class="alt small" onclick="addWin()">+ Add a time window</button>
-    <div class="dim">Outside these times the sign goes to sleep (if you leave screen sleep on below). A window that ends before it starts, like 10 PM to 6 AM, runs past midnight.</div>
+    <div class="dim">With no windows, the weather shows all the time (untick &ldquo;Show the weather&rdquo; to turn it off). With windows, the sign goes to sleep outside them (if screen sleep is on below). A window that ends before it starts, like 10 PM to 6 AM, runs past midnight.</div>
   </div>
 
   <div class="sec" id="screen">
@@ -377,7 +377,7 @@ function renderWins() {
     box.append(card);
   });
   if (!cfg.weather.windows.length) {
-    const d = document.createElement("div"); d.className = "dim"; d.textContent = "No windows yet, so the weather never shows.";
+    const d = document.createElement("div"); d.className = "dim"; d.textContent = "No schedule, so the weather shows at all times. Add a window to limit it.";
     box.append(d);
   }
 }

@@ -24,7 +24,7 @@ DEFAULT_WEATHER = {
     "enabled": False,
     "zip": "",
     "units": "F",
-    "windows": [{"days": [0, 1, 2, 3, 4, 5, 6], "start": "06:00", "end": "22:00"}],
+    "windows": [],                  # no windows = show the weather at all times
 }
 
 NAMES = {
@@ -88,7 +88,10 @@ def _mins(s):
 def in_window(windows, now_local):
     """Is `now_local` (a naive datetime in the sign's local time) inside any display window?
     Days are 0=Monday..6=Sunday. A window whose end is before its start runs past midnight
-    (the after-midnight part belongs to the day the window started). Start == end means all day."""
+    (the after-midnight part belongs to the day the window started). Start == end means all day.
+    No windows at all means no schedule, so the weather shows at all times."""
+    if not windows:
+        return True
     wd, t = now_local.weekday(), now_local.hour * 60 + now_local.minute
     for w in windows or []:
         s, e, days = _mins(w["start"]), _mins(w["end"]), w["days"]
