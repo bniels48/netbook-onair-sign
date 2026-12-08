@@ -8,7 +8,7 @@
   :root { --red: #e0112b; --idle: #2b2f36; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: #000; color: #fff; font-family: system-ui, "Segoe UI", Arial, sans-serif; cursor: none; overflow: hidden; }
-  #frame { height: 100%; display: flex; flex-direction: column; border: 28px solid var(--idle); transition: border-color .4s; }
+  #frame { height: 100%; display: flex; flex-direction: column; border: 56px solid var(--idle); transition: border-color .4s; }
   body.live #frame { border-color: var(--red); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { border-color: var(--red); } 50% { border-color: #7a0a17; } }
   #banner, #footer { text-align: center; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; background: var(--red); display: none; }
