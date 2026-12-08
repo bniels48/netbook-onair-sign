@@ -23,7 +23,7 @@
   #idle h1 { font-size: clamp(28px, 8vh, 72px); font-weight: 300; }
   #idle p { margin-top: .6em; font-size: 14px; opacity: .6; }
   body.live #idle { display: none; }
-  #bigmsg { display: none; text-align: center; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; font-size: clamp(36px, 13vh, 130px); padding: 0 .5em; }
+  #bigmsg { display: none; text-align: center; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; font-size: clamp(36px, 13vh, 130px); width: 100%; padding: 0 10px; line-height: 1.05; overflow-wrap: normal; word-break: normal; }
   body.showbig #bigmsg { display: block; }
   body.showbig #player { display: none; }
   body.manual.nostream #banner { display: none; }
@@ -54,6 +54,34 @@ async function sha256b64(str) {
 }
 
 let awake = true;
+
+// Shrink text until every word fits inside its box (nothing runs off the screen). Works for centered text,
+// where overflow spills off both sides and scrollWidth can't see it.
+function fit(el, maxPx, minPx, maxH, pad) {
+  if (!el || !el.getClientRects().length) return;          // hidden right now
+  el.style.fontSize = maxPx + "px";
+  const range = document.createRange();
+  for (let size = maxPx; size > minPx; size = Math.max(minPx, Math.floor(size * 0.93))) {
+    el.style.fontSize = size + "px";
+    const box = el.getBoundingClientRect();
+    range.selectNodeContents(el);
+    let over = box.height > maxH;
+    for (const r of range.getClientRects()) {
+      if (r.left < box.left + pad - 1 || r.right > box.right - pad + 1) { over = true; break; }
+    }
+    if (!over) return;
+  }
+  el.style.fontSize = minPx + "px";
+}
+function fitAll() {
+  const vh = window.innerHeight / 100;
+  const stage = document.getElementById("stage");
+  fit(document.getElementById("banner"), Math.min(64, Math.max(28, 7 * vh)), 12, 14 * vh, 0);
+  fit(document.getElementById("footer"), Math.min(48, Math.max(22, 5.5 * vh)), 12, 14 * vh, 0);
+  fit(document.getElementById("bigmsg"), Math.min(130, Math.max(36, 13 * vh)), 14, stage.clientHeight, 10);
+}
+window.addEventListener("resize", fitAll);
+
 function render() {
   const live = CONFIG.streamers.filter(s => s.liveSince);
   const latest = live.sort((a, b) => b.liveSince - a.liveSince)[0] || null;
@@ -67,6 +95,7 @@ function render() {
   const novideo = CONFIG.maxHeight === 0;
   document.body.classList.toggle("showbig", !latest && !!manual);
   document.getElementById("bigmsg").textContent = manual ? manual.title : "";
+  fitAll();
 
   if (!CONFIG.streamers.length) {
     statusEl.textContent = "No streamers set up yet. Add them on the control page.";
