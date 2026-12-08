@@ -2,18 +2,24 @@
 """On Air door sign server: serves the pages, holds the manual status override,
 and stores the streamer/settings config. Runs on the netbook.
 Phone hits http://doorsign.local (or the netbook IP) on the home network."""
+import copy
 import json
 import os
+import re
 import subprocess
 import time
+import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+import weather
 
 PORT = int(os.environ.get("PORT", "80"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(ROOT, "state.json")
 CONFIG_FILE = os.path.join(ROOT, "config.json")
 AUTO = {"mode": "auto"}
-DEFAULT_CONFIG = {"maxHeight": 360, "muted": True, "sleepIdle": True, "streamers": [], "rev": 0}
+DEFAULT_CONFIG = {"maxHeight": 360, "muted": True, "sleepIdle": True, "streamers": [], "rev": 0,
+                  "weather": weather.default_weather()}
 AWAKE = {"awake": True, "t": 0.0}   # last report from the sign page (in memory only)
 ALLOWED_HEIGHTS = (0, 160, 360, 480, 720)   # 0 = no video
 NET_HELPER = "/usr/local/sbin/doorsign-net"   # root helper, called through sudo
@@ -42,6 +48,16 @@ def net_helper(cmd, payload=None, timeout=40):
         return {"error": str(e)}
 
 
+# ---------- weather ----------
+WX = weather.Fetcher(lambda: load_config())
+
+
+def weather_now(cfg):
+    """Should the sign show the weather right now? (enabled, ZIP set, data fresh, inside a time window)"""
+    w = cfg["weather"]
+    return bool(w["enabled"] and w["zip"] and WX.zip == w["zip"] and WX.active_now(w["windows"]))
+
+
 # ---------- manual status ----------
 def load_state():
     try:
@@ -60,11 +76,12 @@ def load_config():
         with open(CONFIG_FILE) as f:
             c = json.load(f)
     except Exception:
-        return dict(DEFAULT_CONFIG)
-    out = dict(DEFAULT_CONFIG)
+        return copy.deepcopy(DEFAULT_CONFIG)
+    out = copy.deepcopy(DEFAULT_CONFIG)
     for k in DEFAULT_CONFIG:
         if k in c:
             out[k] = c[k]
+    out["weather"] = weather.clean_config(out["weather"]) if "weather" in c else weather.default_weather()
     return out
 
 
@@ -101,6 +118,7 @@ def build_config(body):
         "maxHeight": height,
         "muted": bool(body.get("muted", True)),
         "sleepIdle": bool(body.get("sleepIdle", True)),
+        "weather": weather.clean_config(body.get("weather")),
         "streamers": streamers,
         "rev": int(time.time() * 1000),   # sign reloads itself when this changes
     }
@@ -130,15 +148,28 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/state":
             s = load_state()
-            s["cfgRev"] = load_config()["rev"]
+            cfg = load_config()
+            s["cfgRev"] = cfg["rev"]
+            s["weatherNow"] = weather_now(cfg)
             return self._json(s)
-        if path == "/config":
+        if path in ("/api/config",):
             return self._json(load_config())
+        if path == "/weather":
+            v = WX.view()
+            return self._json({"ok": True, **v} if v else {"ok": False, "error": WX.error or "no data yet"})
+        if path == "/api/zip":
+            z = urllib.parse.parse_qs(self.path.partition("?")[2]).get("zip", [""])[0]
+            try:
+                return self._json({"ok": True, "place": weather.lookup_zip(z.strip())[2]})
+            except ValueError as e:
+                return self._json({"ok": False, "error": str(e)})
+            except Exception:
+                return self._json({"ok": False, "error": "Can't reach the ZIP lookup service"})
         if path == "/awake":
             return self._json({"awake": AWAKE["awake"], "age": time.time() - AWAKE["t"],
                                "sleepIdle": load_config()["sleepIdle"]})
-        if path in ("/network", "/network/"):
-            self.path = "/network.html"
+        if path in ("/config", "/config/", "/network", "/network/"):
+            self.path = "/config.html"      # /network is the old address
             return super().do_GET()
         if path == "/net/status":
             return self._json(net_helper("status"))
@@ -161,11 +192,18 @@ class Handler(SimpleHTTPRequestHandler):
                     minutes = max(0, int(body.get("minutes") or 0))
                 except Exception:
                     minutes = 0
+                until = (time.time() + minutes * 60) if minutes else None
+                try:                                   # "until 6 PM": the phone sends the exact moment
+                    ts = float(body.get("untilTs") or 0)
+                    if time.time() < ts <= time.time() + 7 * 86400:
+                        until = ts
+                except Exception:
+                    pass
                 s = {
                     "mode": "manual",
                     "title": (str(body.get("title") or "").strip()[:60]) or "Unavailable",
                     "footer": (str(body.get("footer") or "").strip()[:80]) or "Do Not Disturb",
-                    "until": (time.time() + minutes * 60) if minutes else None,
+                    "until": until,
                 }
             else:
                 s = dict(AUTO)
@@ -177,7 +215,7 @@ class Handler(SimpleHTTPRequestHandler):
             AWAKE["t"] = time.time()
             return self._json({"ok": True})
 
-        if path == "/config":
+        if path in ("/config", "/api/config"):
             c = build_config(body)
             write_json(CONFIG_FILE, c)
             return self._json(c)
@@ -200,4 +238,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    WX.start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

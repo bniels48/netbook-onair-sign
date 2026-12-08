@@ -38,8 +38,14 @@
     <option value="30">30 minutes</option>
     <option value="60" selected>1 hour</option>
     <option value="120">2 hours</option>
+    <option value="at">Until a specific time&hellip;</option>
     <option value="0">Until I clear it</option>
   </select>
+  <div id="atbox" style="display:none">
+    <label>Show it until</label>
+    <input type="time" id="at">
+    <div class="hint" id="athint"></div>
+  </div>
 
   <button onclick="setManual('Do Not Disturb','Unavailable')">DO NOT DISTURB - UNAVAILABLE</button>
   <button onclick="setManual('On a Call','Please Be Quiet')">ON A CALL - PLEASE BE QUIET</button>
@@ -51,29 +57,7 @@
   <input id="f" maxlength="80" placeholder="Do Not Enter">
   <button class="alt" onclick="setManual($('t').value, $('f').value)">Show custom message</button>
 
-  <hr>
-  <details>
-    <summary>Streamers &amp; settings</summary>
-    <div id="list"></div>
-    <button class="alt small" onclick="addStreamer()">+ Add streamer</button>
-
-    <label>Max video quality</label>
-    <select id="q">
-      <option value="0">No video (banner only)</option>
-      <option value="160">160p (lightest)</option>
-      <option value="360">360p</option>
-      <option value="480">480p</option>
-      <option value="720">720p</option>
-    </select>
-    <div class="row"><input type="checkbox" id="m" checked><span>Mute the stream</span></div>
-    <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
-
-    <button onclick="saveCfg()">Save settings</button>
-    <div id="msg"></div>
-    <div class="hint">Saving reloads the sign automatically.</div>
-  </details>
-
-  <p style="text-align:center;margin-top:26px"><a href="/network" style="color:#7fb0ff;font-size:16px">Network settings (Wi-Fi)</a></p>
+  <p style="text-align:center;margin-top:30px"><a href="/config" style="color:#7fb0ff;font-size:16px">Settings (streamers, weather, network)</a></p>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -93,7 +77,7 @@ async function refresh() {
   try {
     const s = await api("/state");
     if (s.mode === "manual") {
-      const until = s.until ? " (until " + new Date(s.until * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ")" : "";
+      const until = s.until ? " (until " + fmtWhen(new Date(s.until * 1000)) + ")" : "";
       $("cur").textContent = "Showing: " + s.title + " / " + s.footer + until;
     } else {
       $("cur").textContent = "Automatic (follows OBS)";
@@ -103,70 +87,41 @@ async function refresh() {
   }
 }
 function setManual(title, footer) {
-  api("/set", { mode: "manual", title, footer, minutes: parseInt($("mins").value, 10) }).then(refresh);
+  const body = { mode: "manual", title, footer, minutes: 0 };
+  if ($("mins").value === "at") {
+    if (!$("at").value) { $("cur").textContent = "Pick a time first"; return; }
+    body.untilTs = nextAt($("at").value).getTime() / 1000;
+  } else {
+    body.minutes = parseInt($("mins").value, 10);
+  }
+  api("/set", body).then(refresh);
 }
 function auto() { api("/set", { mode: "auto" }).then(refresh); }
 
-/* ---------- settings ---------- */
-function field(card, label, key, i, placeholder, type) {
-  const l = document.createElement("label"); l.textContent = label;
-  const inp = document.createElement("input");
-  inp.type = type || "text"; inp.placeholder = placeholder || "";
-  inp.value = cfg.streamers[i][key] || "";
-  inp.autocapitalize = "off"; inp.autocomplete = "off";
-  inp.addEventListener("input", () => { cfg.streamers[i][key] = inp.value; });
-  card.append(l, inp);
+/* ---------- "until a specific time" ---------- */
+function nextAt(hhmm) {                       // the next time the clock reads hh:mm (today, or tomorrow if it has passed)
+  const [h, m] = hhmm.split(":").map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now() + 30000) d.setDate(d.getDate() + 1);
+  return d;
 }
-
-function renderCfg() {
-  const box = $("list"); box.innerHTML = "";
-  cfg.streamers.forEach((s, i) => {
-    const card = document.createElement("div"); card.className = "card";
-    const h = document.createElement("h3"); h.textContent = "Streamer " + (i + 1);
-    card.append(h);
-    field(card, "Name (shown on the sign)", "name", i, "Streamer 1");
-    field(card, "OBS address (IP:port)", "obs", i, "192.168.1.50:4455");
-    field(card, "OBS WebSocket password", "password", i, "", "password");
-    field(card, "Twitch channel", "twitch", i, "channelname");
-    const rm = document.createElement("button");
-    rm.className = "alt small"; rm.textContent = "Remove";
-    rm.onclick = () => { cfg.streamers.splice(i, 1); renderCfg(); };
-    card.append(rm);
-    box.append(card);
-  });
-  $("q").value = String(cfg.maxHeight === 0 ? 0 : (cfg.maxHeight || 360));
-  $("m").checked = cfg.muted !== false;
-  $("sl").checked = cfg.sleepIdle !== false;
+function fmtWhen(d) {
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { weekday: "short" }) + " " + t;
 }
-
-function addStreamer() {
-  cfg.streamers.push({ name: "", obs: "", password: "", twitch: "" });
-  renderCfg();
+function updateAt() {
+  const on = $("mins").value === "at";
+  $("atbox").style.display = on ? "block" : "none";
+  if (on && $("at").value) $("athint").textContent = "It will clear itself " + fmtWhen(nextAt($("at").value)) + ".";
 }
-
-async function loadCfg() {
-  try { cfg = await api("/config"); } catch (e) { /* keep defaults */ }
-  renderCfg();
-}
-
-async function saveCfg() {
-  $("msg").textContent = "Saving…";
-  try {
-    cfg = await api("/config", {
-      maxHeight: parseInt($("q").value, 10),
-      muted: $("m").checked,
-      sleepIdle: $("sl").checked,
-      streamers: cfg.streamers,
-    });
-    renderCfg();
-    $("msg").textContent = "Saved. The sign is reloading.";
-  } catch (e) {
-    $("msg").textContent = "Couldn't save. Is the sign reachable?";
-  }
-}
+(function () {                                // default to the top of the next hour
+  const d = new Date(); d.setHours(d.getHours() + 1, 0, 0, 0);
+  $("at").value = String(d.getHours()).padStart(2, "0") + ":00";
+})();
+$("mins").addEventListener("change", updateAt);
+$("at").addEventListener("input", updateAt);
 
 refresh();
-loadCfg();
 setInterval(refresh, 10000);
 </script>
 </body>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Door Sign Network</title>
+<title>Door Sign Settings</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 16px 16px 60px; background: #14161a; color: #fff; font-family: system-ui, Arial, sans-serif; max-width: 520px; margin-inline: auto; }
@@ -30,17 +30,72 @@
   .net .s { font-size: 12px; color: #8e97a8; white-space: nowrap; margin-left: 10px; text-align: right; }
   #msg { margin-top: 10px; min-height: 22px; font-size: 15px; }
   #static, #estatic { display: none; }
+
+  h3 { font-size: 15px; margin: 22px 0 6px; color: #cfd6e4; }
+  nav { margin: 10px 0 4px; font-size: 14px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .sec { border-top: 1px solid #2a2f3a; margin-top: 26px; padding-top: 4px; }
+  .chips { display: flex; gap: 5px; margin: 8px 0 2px; }
+  .chip { flex: 1; width: auto; margin: 0; padding: 10px 0; font-size: 13px; font-weight: 700; border-radius: 9px; background: #232833; color: #8e97a8; }
+  .chip.on { background: #2f6fb5; color: #fff; }
+  .times { display: flex; gap: 10px; }
+  .times > div { flex: 1; }
+  button.small { padding: 10px; font-size: 14px; }
+  #zipinfo { font-size: 14px; min-height: 18px; margin-top: 6px; }
+  #cmsg { margin-top: 10px; min-height: 22px; font-size: 15px; }
 </style>
 </head>
 <body>
-  <h1>Network</h1>
+  <h1>Settings</h1>
   <div class="dim"><a href="/">&larr; Door sign control</a></div>
+  <nav><a href="#streamers">Streamers</a><a href="#weather">Weather</a><a href="#screen">Screen</a><a href="#network">Network</a></nav>
 
+  <div class="sec" id="streamers">
+    <h2>Streamers &amp; video</h2>
+    <div id="list"></div>
+    <button class="alt small" onclick="addStreamer()">+ Add streamer</button>
+    <label>Max video quality</label>
+    <select id="q">
+      <option value="0">No video (banner only)</option>
+      <option value="160">160p (lightest)</option>
+      <option value="360">360p</option>
+      <option value="480">480p</option>
+      <option value="720">720p</option>
+    </select>
+    <div class="row"><input type="checkbox" id="m" checked><span>Mute the stream</span></div>
+  </div>
+
+  <div class="sec" id="weather">
+    <h2>Weather display</h2>
+    <div class="dim" style="margin:0 0 8px">When nobody is live and no message is showing, the sign can show the weather: current conditions, high and low, the next five days, a one-line summary, and whether to grab a coat, snowsuit, snow boots or an umbrella.</div>
+    <div class="row"><input type="checkbox" id="wxon"><span>Show the weather</span></div>
+    <label>Temperature units</label>
+    <select id="wxunits"><option value="F">Fahrenheit (&deg;F, mph)</option><option value="C">Celsius (&deg;C, km/h)</option></select>
+    <label>ZIP code (US)</label>
+    <input id="wxzip" inputmode="numeric" maxlength="5" placeholder="55802" autocomplete="off">
+    <div id="zipinfo"></div>
+    <h3>Show it during these times</h3>
+    <div id="wins"></div>
+    <button class="alt small" onclick="addWin()">+ Add a time window</button>
+    <div class="dim">Outside these times the sign goes to sleep (if you leave screen sleep on below). A window that ends before it starts, like 10 PM to 6 AM, runs past midnight.</div>
+  </div>
+
+  <div class="sec" id="screen">
+    <h2>Screen</h2>
+    <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
+    <div class="dim">If this is off, the sign shows a plain &ldquo;Come on in&rdquo; screen instead of sleeping.</div>
+  </div>
+
+  <button class="go" style="margin-top:22px" onclick="saveCfg()">Save settings</button>
+  <div id="cmsg"></div>
+  <div class="dim">Saving reloads the sign automatically. (Wi-Fi and Ethernet below save on their own.)</div>
+
+  <div class="sec" id="network">
+    <h2>Network</h2>
   <div class="card"><b>Ethernet</b><div id="eth" class="big">loading&hellip;</div></div>
   <div class="card"><b>Wi-Fi</b><div id="wifi" class="big">loading&hellip;</div><div id="wifi2" class="dim"></div></div>
   <div id="applybox" class="card" style="display:none"><b>Connection attempt</b><div id="apply" class="big"></div></div>
 
-  <h2>Connect to Wi-Fi</h2>
+  <h3>Connect to Wi-Fi</h3>
   <button class="alt" id="scanbtn" onclick="scan()">Scan for networks</button>
   <div id="nets"></div>
 
@@ -67,7 +122,7 @@
   <button class="alt" id="forgetbtn" onclick="forget()" style="display:none">Forget saved network</button>
   <div id="msg"></div>
 
-  <h2>Ethernet settings</h2>
+  <h3>Ethernet settings</h3>
   <div id="ethpending" class="card" style="display:none">
     <b>Keep these settings?</b>
     <div class="big" id="ethtimer"></div>
@@ -92,6 +147,8 @@
   <div class="dim" style="margin-top:22px">
     This sign's Wi-Fi card is a Broadcom BCM4311: 2.4 GHz only, WPA or WPA2 passwords (no WPA3).<br><br>
     Keep the Ethernet cable plugged in until Wi-Fi shows <span class="ok">connected</span> here. If you open this page over Wi-Fi and change it, you'll lose the connection and may need the cable back.
+  </div>
+
   </div>
 
 <script>
@@ -256,6 +313,135 @@ async function forget() {
 }
 
 refresh();
+
+/* ================= settings (streamers, weather, screen) ================= */
+let cfg = { streamers: [], maxHeight: 360, muted: true, sleepIdle: true,
+            weather: { enabled: false, zip: "", windows: [] } };
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function field(card, label, key, i, placeholder, type) {
+  const l = document.createElement("label"); l.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = type || "text"; inp.placeholder = placeholder || "";
+  inp.value = cfg.streamers[i][key] || "";
+  inp.autocapitalize = "off"; inp.autocomplete = "off";
+  inp.addEventListener("input", () => { cfg.streamers[i][key] = inp.value; });
+  card.append(l, inp);
+}
+
+function renderStreamers() {
+  const box = $("list"); box.textContent = "";
+  cfg.streamers.forEach((s, i) => {
+    const card = document.createElement("div"); card.className = "card";
+    const h = document.createElement("b"); h.textContent = "Streamer " + (i + 1);
+    card.append(h);
+    field(card, "Name (for your reference)", "name", i, "Streamer " + (i + 1));
+    field(card, "OBS address (IP:port)", "obs", i, "192.168.1.50:4455");
+    field(card, "OBS WebSocket password", "password", i, "", "password");
+    field(card, "Twitch channel", "twitch", i, "channelname");
+    const rm = document.createElement("button");
+    rm.className = "alt small"; rm.textContent = "Remove";
+    rm.onclick = () => { cfg.streamers.splice(i, 1); renderStreamers(); };
+    card.append(rm);
+    box.append(card);
+  });
+}
+function addStreamer() { cfg.streamers.push({ name: "", obs: "", password: "", twitch: "" }); renderStreamers(); }
+
+function renderWins() {
+  const box = $("wins"); box.textContent = "";
+  cfg.weather.windows.forEach((w, i) => {
+    const card = document.createElement("div"); card.className = "card";
+    const chips = document.createElement("div"); chips.className = "chips";
+    DAYS.forEach((d, n) => {
+      const c = document.createElement("button"); c.type = "button"; c.textContent = d;
+      c.className = "chip" + (w.days.includes(n) ? " on" : "");
+      c.onclick = () => {
+        w.days = w.days.includes(n) ? w.days.filter(x => x !== n) : w.days.concat(n).sort();
+        c.classList.toggle("on");
+      };
+      chips.append(c);
+    });
+    const times = document.createElement("div"); times.className = "times";
+    [["From", "start"], ["Until", "end"]].forEach(([label, key]) => {
+      const d = document.createElement("div");
+      const l = document.createElement("label"); l.textContent = label;
+      const t = document.createElement("input"); t.type = "time"; t.value = w[key];
+      t.addEventListener("input", () => { if (t.value) w[key] = t.value; });
+      d.append(l, t); times.append(d);
+    });
+    const rm = document.createElement("button");
+    rm.className = "alt small"; rm.textContent = "Remove this window";
+    rm.onclick = () => { cfg.weather.windows.splice(i, 1); renderWins(); };
+    card.append(chips, times, rm);
+    box.append(card);
+  });
+  if (!cfg.weather.windows.length) {
+    const d = document.createElement("div"); d.className = "dim"; d.textContent = "No windows yet, so the weather never shows.";
+    box.append(d);
+  }
+}
+function addWin() {
+  cfg.weather.windows.push({ days: [0, 1, 2, 3, 4, 5, 6], start: "06:00", end: "22:00" });
+  renderWins();
+}
+
+let zipTimer = null;
+function checkZip() {
+  const z = $("wxzip").value.replace(/\D/g, "");
+  const out = $("zipinfo");
+  clearTimeout(zipTimer);
+  if (z.length !== 5) { out.textContent = z ? "Enter all 5 digits" : ""; out.className = "dim"; return; }
+  out.textContent = "Looking up\u2026"; out.className = "dim";
+  zipTimer = setTimeout(async () => {
+    try {
+      const r = await api("/api/zip?zip=" + z);
+      out.textContent = r.ok ? "\u2713 " + r.place : r.error;
+      out.className = r.ok ? "ok" : "bad";
+    } catch (e) { out.textContent = "Can't reach the sign"; out.className = "bad"; }
+  }, 350);
+}
+
+function renderCfg() {
+  renderStreamers();
+  $("q").value = String(cfg.maxHeight === 0 ? 0 : (cfg.maxHeight || 360));
+  $("m").checked = cfg.muted !== false;
+  $("sl").checked = cfg.sleepIdle !== false;
+  $("wxon").checked = !!cfg.weather.enabled;
+  $("wxzip").value = cfg.weather.zip || "";
+  $("wxunits").value = cfg.weather.units === "C" ? "C" : "F";
+  renderWins();
+  if (cfg.weather.zip) checkZip();
+}
+
+async function loadCfg() {
+  try {
+    const c = await api("/api/config");
+    cfg = c; cfg.weather = cfg.weather || { enabled: false, zip: "", windows: [] };
+  } catch (e) { /* keep defaults */ }
+  renderCfg();
+}
+
+function setCMsg(t, cls) { $("cmsg").textContent = t || ""; $("cmsg").className = cls || ""; }
+async function saveCfg() {
+  const zip = $("wxzip").value.replace(/\D/g, "");
+  if ($("wxon").checked && zip.length !== 5) { setCMsg("Enter a 5-digit ZIP code to turn the weather on.", "warn"); return; }
+  setCMsg("Saving\u2026");
+  try {
+    const c = await api("/api/config", {
+      maxHeight: parseInt($("q").value, 10),
+      muted: $("m").checked,
+      sleepIdle: $("sl").checked,
+      streamers: cfg.streamers,
+      weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, windows: cfg.weather.windows },
+    });
+    cfg = c; renderCfg();
+    setCMsg("Saved. The sign is reloading.", "ok");
+  } catch (e) { setCMsg("Couldn't save. Is the sign reachable?", "bad"); }
+}
+
+$("wxzip").addEventListener("input", checkZip);
+loadCfg();
 </script>
 </body>
 </html>

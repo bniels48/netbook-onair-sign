@@ -1,6 +1,6 @@
 # netbook-onair-sign
 
-Turn an old netbook into a door-mounted **ON AIR** sign. When any of up to three streamers starts streaming in OBS, the screen lights up with a pulsing red border, an "On Air" banner, "Do Not Disturb" at the bottom and (optionally) the live Twitch video in the middle. When nobody is live and no status is set, the screen turns itself off.
+Turn an old netbook into a door-mounted **ON AIR** sign. When any of up to three streamers starts streaming in OBS, the screen lights up with a pulsing red border, an "On Air" banner, "Do Not Disturb" at the bottom and (optionally) the live Twitch video in the middle. When nobody is live and no status is set, it shows a weather display during the hours you choose, and otherwise the screen turns itself off.
 
 Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686, so it is happy on very weak hardware.
 
@@ -8,9 +8,11 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 
 - **Trigger:** the sign page connects to each streamer's **OBS WebSocket (v5)** and listens for stream start/stop. Nothing is added to OBS and the streamers' PCs do no extra encoding.
 - **Video:** the public Twitch player (capped quality, or "no video" for banner only). The most recently live streamer is shown.
-- **Manual status:** from your phone, set "Do Not Disturb / Unavailable", "On a call", "Busy, knock first" or custom text, optionally on a timer.
-- **Phone control page** (`http://doorsign.local/`): streamers, OBS addresses and passwords, Twitch channels, video quality, mute, screen-sleep toggle.
-- **Network page** (`http://doorsign.local/network`): scan and join Wi-Fi, and change the Ethernet IP settings (DHCP or fixed). Ethernet changes use a router-style "Keep these settings?" countdown and roll back by themselves if you don't confirm, so a typo can't lock you out.
+- **Manual status:** from your phone, set "Do Not Disturb / Unavailable", "On a call", "Busy, knock first" or custom text, shown for 30 minutes, 1 or 2 hours, until a specific time of day (like 6 PM), or until you clear it.
+- **Weather display:** current conditions, high and low, a five-day forecast, a one-line summary of the day, and whether to bring a coat, snowsuit, snow boots or an umbrella. Fahrenheit or Celsius. Data comes from [Open-Meteo](https://open-meteo.com) (no account or key). After 8 PM it looks at tomorrow instead.
+- **Weather schedule:** pick one or more time windows (with days of the week) when the weather shows. Outside them, with nothing live and no message, the screen sleeps.
+- **Phone control page** (`http://doorsign.local/`): set or clear a status message and its timer.
+- **Settings page** (`http://doorsign.local/config`): streamers, OBS addresses and passwords, Twitch channels, video quality, mute, weather (ZIP, units, schedule), screen sleep, plus Wi-Fi and Ethernet. Ethernet changes use a router-style "Keep these settings?" countdown and roll back by themselves if you don't confirm, so a typo can't lock you out.
 - **Hands-off:** auto-login, Firefox kiosk that restarts itself and never shows restore/crash prompts after a power cut, screen sleep via a small watcher.
 
 ## Install
@@ -18,9 +20,9 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 1. Install a minimal Debian 12 (SSH server + standard system utilities, no desktop). Create a user (the examples use `door`).
 2. Copy this folder to the netbook and, as root: `bash setup-netbook.sh door`
 3. Optional: set the hostname (`hostnamectl set-hostname doorsign`) so `doorsign.local` works through avahi.
-4. Reboot. Open `http://doorsign.local/` on your phone and add your streamers.
+4. Reboot. Open `http://doorsign.local/config` on your phone and add your streamers (and your weather ZIP code, if you want the weather).
 
-In each streamer's OBS: **Tools > WebSocket Server Settings**, enable it, and set a password. Enter `IP:4455` and the password on the control page.
+In each streamer's OBS: **Tools > WebSocket Server Settings**, enable it, and set a password. Enter `IP:4455` and the password on the settings page.
 
 ### Hardware notes
 
@@ -30,16 +32,17 @@ In each streamer's OBS: **Tools > WebSocket Server Settings**, enable it, and se
 
 ## Security
 
-The control and network pages have **no login** and use plain HTTP, so Wi-Fi and OBS passwords cross the network unencrypted. Only run this on a network you trust (a home LAN behind a firewall). Do not expose it to the internet. The network page is applied through a small root helper (`doorsign-net`, called via a single sudo rule); it never runs shell commands.
+The control and settings pages have **no login** and use plain HTTP, so Wi-Fi and OBS passwords cross the network unencrypted. Only run this on a network you trust (a home LAN behind a firewall). Do not expose it to the internet. The network page is applied through a small root helper (`doorsign-net`, called via a single sudo rule); it never runs shell commands.
 
 ## Files
 
 | File | What it does |
 |---|---|
 | `onair.html` | The sign display page (runs in Firefox kiosk) |
-| `control.html` | Phone control page |
-| `network.html` | Wi-Fi and Ethernet settings page |
+| `control.html` | Phone control page (status messages and timer) |
+| `config.html` | Settings page: streamers, weather, screen, Wi-Fi, Ethernet |
 | `server.py` | Tiny Python web server: pages, status, settings, network API |
+| `weather.py` | Weather fetching, gear advice, summary and schedule logic |
 | `doorsign-net` | Root helper for Wi-Fi/Ethernet (with auto-rollback) |
 | `display-watch.py` | Turns the screen off when there is nothing to show |
 | `kiosk-user.js`, `firefox-policies.json` | Lightweight Firefox kiosk settings |

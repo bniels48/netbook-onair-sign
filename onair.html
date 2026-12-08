@@ -27,9 +27,77 @@
   body.showbig #bigmsg { display: block; }
   body.showbig #player { display: none; }
   body.manual.nostream #banner { display: none; }
+
+  /* ---------- weather screen ---------- */
+  #wx { display: none; position: fixed; inset: 0; z-index: 5; flex-direction: column; justify-content: space-between;
+        padding: 3vh 5vw 3.2vh; color: #fff; --wx1: #2f6fb5; --wx2: #8cc4f0; background: linear-gradient(var(--wx1), var(--wx2)); }
+  body.weather #wx { display: flex; }
+  #wx.t-clear-night { --wx1: #0b1030; --wx2: #3a3f8f; }
+  #wx.t-cloud { --wx1: #4b5666; --wx2: #9aa7b8; }
+  #wx.t-rain  { --wx1: #1f2d44; --wx2: #4f6f93; }
+  #wx.t-snow  { --wx1: #54708f; --wx2: #c3d6e8; }
+  #wx.t-storm { --wx1: #1a1530; --wx2: #4a3f72; }
+  #wx.t-fog   { --wx1: #5d6772; --wx2: #b4bcc4; }
+  #wxTop { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.6vh; font-weight: 600; opacity: .92; }
+  #wxPlace { font-size: 3vh; font-weight: 800; letter-spacing: .02em; }
+  #wxHero { display: flex; align-items: center; justify-content: center; gap: 3vw; }
+  #wxIcon { width: 22vh; height: 22vh; flex: none; }
+  #wxTemp { font-size: 19vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
+  #wxTemp .u { font-size: 6vh; font-weight: 300; opacity: .65; vertical-align: top; margin-left: .6vw; position: relative; top: 1.2vh; }
+  #wxCond { text-align: center; font-size: 4.4vh; font-weight: 700; }
+  #wxFeels { text-align: center; font-size: 2.5vh; opacity: .85; margin-top: .6vh; }
+  #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 4.6vh; font-weight: 700; }
+  #wxHL b { font-size: 2.4vh; font-weight: 700; opacity: .75; margin-right: .6vw; letter-spacing: .08em; }
+  #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.6vh 4vw 1.8vh; text-align: center; }
+  #wxLabel { font-size: 2vh; font-weight: 800; letter-spacing: .18em; opacity: .7; margin-bottom: .6vh; }
+  #wxSumText { font-size: 3.4vh; font-weight: 600; line-height: 1.2; }
+  #wxGear { display: flex; justify-content: center; align-items: center; gap: 3vw; min-height: 11.5vh; }
+  .gear { display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,.14); border-radius: 2vh; padding: 1vh 3.2vw .8vh; min-width: 24vw; }
+  .gear svg { width: 7.2vh; height: 7.2vh; }
+  .gear span { font-size: 2.1vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-top: .3vh; }
+  #wxNone { display: flex; align-items: center; gap: 2vw; font-size: 2.8vh; font-weight: 600; opacity: .9; }
+  #wxNone svg { width: 6vh; height: 6vh; }
+  #wxDays { display: flex; justify-content: space-between; background: rgba(0,0,0,.18); border-radius: 2.2vh; padding: 1.4vh 1vw; }
+  .day { flex: 1; text-align: center; }
+  .day .dn { font-size: 2.3vh; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
+  .day svg { width: 7vh; height: 7vh; margin: .2vh 0; }
+  .day .dh { font-size: 3vh; font-weight: 700; }
+  .day .dl { font-size: 2.5vh; opacity: .65; }
+  .day .dp { font-size: 1.9vh; color: #9fd8ff; height: 2.4vh; margin-top: .3vh; }
 </style>
 </head>
 <body>
+<div id="wx">
+  <div id="wxTop"><span id="wxPlace"></span><span id="wxTime"></span></div>
+  <div id="wxHero"><svg id="wxIcon"><use href="#i-clear-day"/></svg><div id="wxTemp"></div></div>
+  <div><div id="wxCond"></div><div id="wxFeels"></div></div>
+  <div id="wxHL"><span><b>HIGH</b><span id="wxHi"></span></span><span><b>LOW</b><span id="wxLo"></span></span></div>
+  <div id="wxSum"><div id="wxLabel"></div><div id="wxSumText"></div></div>
+  <div id="wxGear"></div>
+  <div id="wxDays"></div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="cloudp" d="M18 48h27a11 11 0 0 0 2-21.8A15 15 0 0 0 18.5 29 10 10 0 0 0 18 48z"/>
+    <path id="rays" d="M32 6v7M32 51v7M6 32h7M51 32h7M13.6 13.6l5 5M45.4 45.4l5 5M50.4 13.6l-5 5M18.6 45.4l-5 5"/>
+  </defs>
+  <symbol id="i-clear-day" viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#FFC93C"/><use href="#rays" fill="none" stroke="#FFC93C" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="i-clear-night" viewBox="0 0 64 64"><path d="M38 8a24 24 0 1 0 18 40A20 20 0 0 1 38 8z" fill="#F4EFD0"/><circle cx="50" cy="14" r="2" fill="#F4EFD0"/><circle cx="56" cy="26" r="1.5" fill="#F4EFD0"/></symbol>
+  <symbol id="i-partly-day" viewBox="0 0 64 64"><g transform="translate(-4 -6) scale(.62)"><circle cx="32" cy="32" r="12" fill="#FFC93C"/><use href="#rays" fill="none" stroke="#FFC93C" stroke-width="5" stroke-linecap="round"/></g><use href="#cloudp" fill="#EEF3FA" transform="translate(6 4)"/></symbol>
+  <symbol id="i-partly-night" viewBox="0 0 64 64"><path d="M26 6a15 15 0 1 0 12 25A12.5 12.5 0 0 1 26 6z" fill="#F4EFD0"/><use href="#cloudp" fill="#EEF3FA" transform="translate(6 4)"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 64 64"><use href="#cloudp" fill="#EEF3FA" transform="translate(1 -2)"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M22 46l-3 9M32 46l-3 9M42 46l-3 9" stroke="#5CB8FF" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><g fill="#fff"><circle cx="22" cy="50" r="3"/><circle cx="32" cy="57" r="3"/><circle cx="42" cy="50" r="3"/></g></symbol>
+  <symbol id="i-sleet" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M23 46l-3 9M41 46l-3 9" stroke="#5CB8FF" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="53" r="3" fill="#fff"/></symbol>
+  <symbol id="i-storm" viewBox="0 0 64 64"><use href="#cloudp" fill="#B7C1D3" transform="translate(1 -8)"/><path d="M35 40l-9 13h7l-3 10 12-15h-7z" fill="#FFD23F"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M12 48h40M18 55h34M12 62h28" stroke="#DCE5F0" stroke-width="3.5" stroke-linecap="round" opacity=".85"/></symbol>
+
+  <symbol id="g-umbrella" viewBox="0 0 48 48"><path d="M3 25C3 13 12 5 24 5s21 8 21 20c-3-3-6-3-7.5 0-1.5-3-5.5-3-7 0-1.5-3-5.5-3-6.5 0-1-3-5-3-6.5 0-1.5-3-5.500-3-7 0-1.5-3-4.500-3-8 0z" fill="#FF6B6B"/><path d="M24 5V2M24 25v14a4.500 4.500 0 0 1-9 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
+  <symbol id="g-coat" viewBox="0 0 48 48"><path d="M17 6L8 11 2 32l7 2 3-9v18h24V25l3 9 7-2-6-21-9-5-7 8z" fill="#FFB84D"/><path d="M24 14v29" stroke="#B7791F" stroke-width="2.500"/><path d="M17 6l7 8 7-8" fill="none" stroke="#B7791F" stroke-width="2.500" stroke-linejoin="round"/></symbol>
+  <symbol id="g-snowsuit" viewBox="0 0 48 48"><circle cx="24" cy="11" r="9.500" fill="#8B6CFF"/><circle cx="24" cy="12" r="5.800" fill="#FFD9B3"/><path d="M12 24h24l5 6-4 3-3-3 2 15H12l2-15-3 3-4-3z" fill="#8B6CFF"/><path d="M24 20v26" stroke="#5B3FD0" stroke-width="2.500"/><path d="M13 36h22" stroke="#5B3FD0" stroke-width="2.500"/></symbol>
+  <symbol id="g-boots" viewBox="0 0 48 48"><path d="M12 5h14v18l11 5a6 6 0 0 1 4 5.500V40H12z" fill="#B5835A"/><path d="M12 5h14v6H12z" fill="#F2F2F2"/><path d="M10 41h33" stroke="#5B3B24" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="g-check" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="none" stroke="#7FE0A0" stroke-width="4"/><path d="M14 25l7 7 14-15" fill="none" stroke="#7FE0A0" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 <div id="frame">
   <div id="banner">&#9679; On Air</div>
   <div id="stage">
@@ -82,11 +150,82 @@ function fitAll() {
 }
 window.addEventListener("resize", fitAll);
 
+// ---------- weather screen ----------
+let wx = null, wxAt = 0, weatherNow = false;
+const GEAR = { snowsuit: "Snowsuit", coat: "Coat", boots: "Snow boots", umbrella: "Umbrella" };
+const SVGNS = "http://www.w3.org/2000/svg";
+function icon(id, cls) {
+  const s = document.createElementNS(SVGNS, "svg"); if (cls) s.setAttribute("class", cls);
+  const u = document.createElementNS(SVGNS, "use"); u.setAttribute("href", "#" + id); s.append(u); return s;
+}
+function iconId(kind, isDay) {
+  if (kind === "clear" || kind === "partly") return "i-" + kind + (isDay ? "-day" : "-night");
+  return "i-" + kind;
+}
+function theme(v) {
+  const k = v.current.kind;
+  if (k === "clear" || k === "partly") return v.current.isDay ? "t-clear-day" : (k === "clear" ? "t-clear-night" : "t-cloud");
+  return "t-" + k;
+}
+function renderWeather() {
+  const v = wx; if (!v || !v.ok) return;
+  const el = document.getElementById("wx");
+  el.className = theme(v);
+  const $ = id => document.getElementById(id);
+  $("wxPlace").textContent = v.place;
+  $("wxIcon").firstChild.setAttribute("href", "#" + iconId(v.current.kind, v.current.isDay));
+  $("wxTemp").textContent = v.current.temp + "\u00B0";
+  const u = document.createElement("span"); u.className = "u"; u.textContent = v.units.temp; $("wxTemp").append(u);
+  $("wxCond").textContent = v.current.name;
+  $("wxFeels").textContent = "Feels like " + v.current.feels + "\u00B0  \u00B7  Wind " + v.current.wind + " " + v.units.wind;
+  $("wxHi").textContent = " " + v.hi + "\u00B0"; $("wxLo").textContent = " " + v.lo + "\u00B0";
+  $("wxLabel").textContent = v.label.toUpperCase();
+  $("wxSumText").textContent = v.summary;
+  const g = $("wxGear"); g.textContent = "";
+  if (v.gear.length) {
+    v.gear.forEach(k => {
+      const d = document.createElement("div"); d.className = "gear";
+      const sp = document.createElement("span"); sp.textContent = GEAR[k] || k;
+      d.append(icon("g-" + k), sp); g.append(d);
+    });
+  } else {
+    const d = document.createElement("div"); d.id = "wxNone";
+    const sp = document.createElement("span"); sp.textContent = "No special gear needed";
+    d.append(icon("g-check"), sp); g.append(d);
+  }
+  const days = $("wxDays"); days.textContent = "";
+  v.days.forEach(x => {
+    const d = document.createElement("div"); d.className = "day";
+    const mk = (c, t) => { const e = document.createElement("div"); e.className = c; e.textContent = t; return e; };
+    d.append(mk("dn", x.dow), icon(iconId(x.kind, true)), mk("dh", x.hi + "\u00B0"), mk("dl", x.lo + "\u00B0"),
+             mk("dp", x.pop >= 20 ? x.pop + "%" : ""));
+    days.append(d);
+  });
+  tickClock();
+  const vh = window.innerHeight / 100;
+  fit($("wxSumText"), 3.4 * vh, 12, 10.5 * vh, 0);
+}
+function tickClock() {
+  const t = document.getElementById("wxTime"), n = new Date();
+  t.textContent = n.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + "  " +
+                  n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+async function loadWeather() {
+  try {
+    const r = await fetch("/weather", { cache: "no-store" });
+    wx = await r.json(); wxAt = Date.now();
+    render();
+  } catch (e) { /* try again on a later poll */ }
+}
+
 function render() {
   const live = CONFIG.streamers.filter(s => s.liveSince);
   const latest = live.sort((a, b) => b.liveSince - a.liveSince)[0] || null;
 
-  awake = !!latest || !!manual;
+  const showWx = !latest && !manual && weatherNow && !!wx && wx.ok;
+  awake = !!latest || !!manual || showWx;
+  document.body.classList.toggle("weather", showWx);
+  if (showWx) renderWeather();
   document.body.classList.toggle("live", !!latest || !!manual);
   document.body.classList.toggle("manual", !!manual);
   document.body.classList.toggle("nostream", !latest);
@@ -191,13 +330,18 @@ async function pollState() {
     const s = await r.json();
     if (cfgRev !== null && s.cfgRev !== cfgRev) { location.reload(); return; }
     const m = s.mode === "manual" ? { mode: s.mode, title: s.title, footer: s.footer, until: s.until } : null;
-    if (JSON.stringify(m) !== JSON.stringify(manual)) { manual = m; render(); }
+    const wn = !!s.weatherNow;
+    if (JSON.stringify(m) !== JSON.stringify(manual) || wn !== weatherNow) { manual = m; weatherNow = wn; render(); }
+    if (weatherNow) {
+      if (!wx || !wx.ok || Date.now() - wxAt > 5 * 60 * 1000) loadWeather();
+      if (document.body.classList.contains("weather")) tickClock();
+    }
   } catch (e) { /* server hiccup, try again next tick */ }
 }
 
 async function boot() {
   try {
-    const r = await fetch("/config", { cache: "no-store" });
+    const r = await fetch("/api/config", { cache: "no-store" });
     const c = await r.json();
     cfgRev = c.rev;
     CONFIG.maxHeight = c.maxHeight === 0 ? 0 : (c.maxHeight || 360);
