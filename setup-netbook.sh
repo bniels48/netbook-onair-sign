@@ -18,7 +18,7 @@ apt-get install -y firmware-b43-installer || echo "(no b43 firmware installed; f
 
 # --- app files ---
 mkdir -p "$H/onair"
-cp onair.html control.html config.html server.py weather.py display-watch.py "$H/onair/"
+cp onair.html control.html config.html server.py weather.py nightshift.py display-watch.py "$H/onair/"
 install -m 755 -o root -g root doorsign-net /usr/local/sbin/doorsign-net
 # the wired interface name differs per machine (the helper defaults to enp2s0)
 ETHIF=$(ls /sys/class/net | grep -E '^(en|eth)' | head -1)

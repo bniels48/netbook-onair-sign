@@ -11,6 +11,7 @@ import time
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
+import nightshift
 import weather
 
 PORT = int(os.environ.get("PORT", "80"))
@@ -19,7 +20,7 @@ STATE_FILE = os.path.join(ROOT, "state.json")
 CONFIG_FILE = os.path.join(ROOT, "config.json")
 AUTO = {"mode": "auto"}
 DEFAULT_CONFIG = {"maxHeight": 360, "muted": True, "sleepIdle": True, "streamers": [], "rev": 0,
-                  "weather": weather.default_weather()}
+                  "weather": weather.default_weather(), "nightshift": nightshift.default_night()}
 AWAKE = {"awake": True, "t": 0.0}   # last report from the sign page (in memory only)
 ALLOWED_HEIGHTS = (0, 160, 360, 480, 720)   # 0 = no video
 NET_HELPER = "/usr/local/sbin/doorsign-net"   # root helper, called through sudo
@@ -58,6 +59,23 @@ def weather_now(cfg):
     return bool(w["enabled"] and w["zip"] and WX.zip == w["zip"] and WX.active_now(w["windows"]))
 
 
+# ---------- night shift ----------
+def night_info(cfg, now=None):
+    """Target white point right now. Uses the weather ZIP's location; 6500K = normal colours."""
+    n = cfg["nightshift"]
+    out = {"enabled": n["enabled"], "nightKelvin": n["kelvin"], "kelvin": nightshift.NORMAL_K,
+           "factor": 0.0, "zip": cfg["weather"]["zip"], "needZip": False, "place": ""}
+    if not n["enabled"]:
+        return out
+    geo = WX.geo.get(out["zip"]) if out["zip"] else None
+    if not geo:
+        out["needZip"] = not out["zip"]
+        return out
+    out["kelvin"], out["factor"] = nightshift.kelvin_now(now or time.time(), geo[0], geo[1], n["kelvin"])
+    out["place"] = geo[2]
+    return out
+
+
 # ---------- manual status ----------
 def load_state():
     try:
@@ -82,6 +100,7 @@ def load_config():
         if k in c:
             out[k] = c[k]
     out["weather"] = weather.clean_config(out["weather"]) if "weather" in c else weather.default_weather()
+    out["nightshift"] = nightshift.clean_config(c.get("nightshift"))
     return out
 
 
@@ -119,6 +138,7 @@ def build_config(body):
         "muted": bool(body.get("muted", True)),
         "sleepIdle": bool(body.get("sleepIdle", True)),
         "weather": weather.clean_config(body.get("weather")),
+        "nightshift": nightshift.clean_config(body.get("nightshift")),
         "streamers": streamers,
         "rev": int(time.time() * 1000),   # sign reloads itself when this changes
     }
@@ -167,7 +187,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"ok": False, "error": "Can't reach the ZIP lookup service"})
         if path == "/awake":
             return self._json({"awake": AWAKE["awake"], "age": time.time() - AWAKE["t"],
-                               "sleepIdle": load_config()["sleepIdle"]})
+                               "sleepIdle": load_config()["sleepIdle"],
+                               "kelvin": night_info(load_config())["kelvin"]})
+        if path == "/api/night":
+            return self._json(night_info(load_config()))
         if path in ("/config", "/config/", "/network", "/network/"):
             self.path = "/config.html"      # /network is the old address
             return super().do_GET()

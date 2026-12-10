@@ -371,7 +371,18 @@ class Fetcher(threading.Thread):
                 self.space_tick()
             except Exception:
                 self.next_kp = time.time() + RETRY_AFTER
+            try:
+                self.geo_tick()
+            except Exception:
+                pass
             time.sleep(15)
+
+    def geo_tick(self):
+        """Night shift needs the ZIP's location even when the weather display is off."""
+        cfg = self.get_config()
+        z = (cfg.get("weather") or {}).get("zip")
+        if (cfg.get("nightshift") or {}).get("enabled") and z and z not in self.geo:
+            self.geo[z] = lookup_zip(z)
 
     def tick(self):
         w = self.get_config()["weather"]

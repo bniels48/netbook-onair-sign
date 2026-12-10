@@ -10,6 +10,7 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 - **Video:** the public Twitch player (capped quality, or "no video" for banner only). The most recently live streamer is shown.
 - **Manual status:** from your phone, set "Do Not Disturb / Unavailable", "On a call", "Busy, knock first" or custom text, shown for 30 minutes, 1 or 2 hours, until a specific time of day (like 6 PM), or until you clear it.
 - **Weather display:** current conditions, high and low, a five-day forecast, a one-line summary of the day, and whether to bring a coat, snowsuit, snow boots or an umbrella. Fahrenheit or Celsius. Data comes from [Open-Meteo](https://open-meteo.com) (no account or key). After 8 PM it looks at tomorrow instead.
+- **Night shift:** from sunset the screen's white point warms (Mild 4500K / Medium 3500K / Strong 3000K / Extreme 2500K), fully warm about 35 minutes later, and eases back to normal around sunrise. Sun position is computed locally from your ZIP's location (set in the Weather section). It scales each color channel through X RandR gamma ramps, so white itself gets warmer, which a plain gamma tweak can't do.
 - **Moon and northern lights:** the moon phase is calculated locally. The aurora uses NOAA's Kp index (current estimate plus the next 24 hours), judged for your ZIP's geomagnetic latitude: green = should be visible (clouds aside), yellow = faint and low in the north, red = not visible. Both can be switched off in settings; the thresholds are constants at the top of the aurora section in `weather.py`.
 - **Weather schedule:** by default the weather shows all the time (untick "Show the weather" to turn it off). Add one or more time windows (with days of the week) to limit it; outside them, with nothing live and no message, the screen sleeps.
 - **Phone control page** (`http://doorsign.local/`): set or clear a status message and its timer.
@@ -45,7 +46,8 @@ The control and settings pages have **no login** and use plain HTTP, so Wi-Fi an
 | `server.py` | Tiny Python web server: pages, status, settings, network API |
 | `weather.py` | Weather fetching, gear advice, summary and schedule logic |
 | `doorsign-net` | Root helper for Wi-Fi/Ethernet (with auto-rollback) |
-| `display-watch.py` | Turns the screen off when there is nothing to show |
+| `display-watch.py` | Turns the screen off when there is nothing to show, and applies night shift |
+| `nightshift.py` | Sun position, color temperature math, and the X RandR white-point setter |
 | `kiosk-user.js`, `firefox-policies.json` | Lightweight Firefox kiosk settings |
 | `setup-netbook.sh` | One-shot installer for Debian |
 

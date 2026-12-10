@@ -86,6 +86,12 @@
     <h2>Screen</h2>
     <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
     <div class="dim">If this is off, the sign shows a plain &ldquo;Come on in&rdquo; screen instead of sleeping.</div>
+    <div class="row" style="margin-top:14px"><input type="checkbox" id="nson"><span>Night shift: warm the screen colors after sunset</span></div>
+    <div class="row"><span>Strength</span>
+      <select id="nsk"><option value="4500">Mild (4500K)</option><option value="3500">Medium (3500K)</option>
+        <option value="3000">Strong (3000K)</option><option value="2500">Extreme (2500K)</option></select></div>
+    <div class="dim">Shifts the white point from sunset, fully warm about 35 minutes later, and back to normal at sunrise. Uses the ZIP code from the Weather section for sunset times.</div>
+    <div class="dim" id="nsinfo"></div>
   </div>
 
   <button class="go" style="margin-top:22px" onclick="saveCfg()">Save settings</button>
@@ -416,7 +422,22 @@ function renderCfg() {
   $("wxmoon").checked = cfg.weather.moon !== false;
   $("wxaur").checked = cfg.weather.aurora !== false;
   renderWins();
+  const ns = cfg.nightshift || { enabled: false, kelvin: 3500 };
+  $("nson").checked = !!ns.enabled;
+  $("nsk").value = [4500, 3500, 3000, 2500].includes(ns.kelvin) ? String(ns.kelvin) : "3500";
   if (cfg.weather.zip) checkZip();
+  loadNight();
+}
+
+async function loadNight() {
+  const el = $("nsinfo");
+  try {
+    const n = await api("/api/night");
+    if (!n.enabled) { el.textContent = ""; return; }
+    if (n.needZip) { el.textContent = "Needs a ZIP code in the Weather section."; return; }
+    if (!n.place) { el.textContent = "Looking up your location\u2026"; setTimeout(loadNight, 4000); return; }
+    el.textContent = "Right now: " + (n.factor > 0 ? n.kelvin + "K (night colors, " + Math.round(n.factor * 100) + "%)" : "normal colors (daytime)") + " for " + n.place + ".";
+  } catch (e) { el.textContent = ""; }
 }
 
 async function loadCfg() {
@@ -431,6 +452,7 @@ function setCMsg(t, cls) { $("cmsg").textContent = t || ""; $("cmsg").className 
 async function saveCfg() {
   const zip = $("wxzip").value.replace(/\D/g, "");
   if ($("wxon").checked && zip.length !== 5) { setCMsg("Enter a 5-digit ZIP code to turn the weather on.", "warn"); return; }
+  if ($("nson").checked && zip.length !== 5) { setCMsg("Night shift needs a 5-digit ZIP code in the Weather section (for sunset times).", "warn"); return; }
   setCMsg("Saving\u2026");
   try {
     const c = await api("/api/config", {
@@ -438,6 +460,7 @@ async function saveCfg() {
       muted: $("m").checked,
       sleepIdle: $("sl").checked,
       streamers: cfg.streamers,
+      nightshift: { enabled: $("nson").checked, kelvin: parseInt($("nsk").value, 10) },
       weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, moon: $("wxmoon").checked, aurora: $("wxaur").checked, windows: cfg.weather.windows },
     });
     cfg = c; renderCfg();
