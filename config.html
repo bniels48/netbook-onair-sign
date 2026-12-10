@@ -91,6 +91,7 @@
       <select id="nsk"><option value="4500">Mild (4500K)</option><option value="3500">Medium (3500K)</option>
         <option value="3000">Strong (3000K)</option><option value="2500">Extreme (2500K)</option></select></div>
     <div class="dim">Shifts the white point from sunset, fully warm about 35 minutes later, and back to normal at sunrise. Uses the ZIP code from the Weather section for sunset times.</div>
+    <div class="row"><button type="button" class="go" style="width:auto;padding:8px 16px;margin:6px 0" onclick="previewNight()">Preview on the sign (1 minute)</button></div>
     <div class="dim" id="nsinfo"></div>
   </div>
 
@@ -427,6 +428,13 @@ function renderCfg() {
   $("nsk").value = [4500, 3500, 3000, 2500].includes(ns.kelvin) ? String(ns.kelvin) : "3500";
   if (cfg.weather.zip) checkZip();
   loadNight();
+}
+
+async function previewNight() {
+  try {
+    await api("/api/night/preview", { kelvin: parseInt($("nsk").value, 10) });
+    $("nsinfo").textContent = "Showing the selected strength on the sign for 1 minute, then it goes back to the normal schedule.";
+  } catch (e) { $("nsinfo").textContent = "Couldn't reach the sign."; }
 }
 
 async function loadNight() {
