@@ -93,6 +93,8 @@ while true; do
   # after a power cut: clear stale lock files and any saved session so Firefox always starts clean
   rm -f "$P/lock" "$P/.parentlock"
   rm -rf "$P/sessionstore.jsonlz4" "$P/sessionstore-backups" "$P/crashes" "$P/minidumps"
+  # wait for the web server (up to 90 s) so Firefox never lands on a connection-error page
+  for i in $(seq 1 45); do (exec 3<>/dev/tcp/127.0.0.1/80) 2>/dev/null && break; sleep 2; done
   firefox-esr --kiosk --no-remote --profile "$P" http://localhost/onair.html
   sleep 2
 done
