@@ -51,7 +51,7 @@ def net_helper(cmd, payload=None, timeout=40):
 
 
 # ---------- weather ----------
-WX = weather.Fetcher(lambda: load_config())
+WX = weather.Fetcher(lambda: load_config(), os.path.join(ROOT, "weather-cache.json"))
 
 
 def weather_now(cfg):

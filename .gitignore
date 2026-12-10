@@ -5,3 +5,4 @@ state.json
 *.bak*
 ssh/
 *.key
+weather-cache.json

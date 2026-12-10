@@ -7,6 +7,7 @@ import calendar
 import copy
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -19,7 +20,7 @@ ZIP_RE = re.compile(r"^\d{5}$")
 UA = {"User-Agent": "netbook-onair-sign"}
 STALE_AFTER = 3 * 3600          # stop showing weather if the data is older than this
 REFRESH_EVERY = 15 * 60
-RETRY_AFTER = 2 * 60
+RETRY_AFTER = 45
 TOMORROW_AFTER_HOUR = 20        # after 8 PM the summary and gear look at tomorrow instead
 
 DEFAULT_WEATHER = {
@@ -395,9 +396,10 @@ FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
 class Fetcher(threading.Thread):
     """Keeps the latest forecast for the configured ZIP, refreshed every 15 minutes."""
 
-    def __init__(self, get_config):
+    def __init__(self, get_config, cache_path=None):
         super().__init__(daemon=True)
         self.get_config = get_config
+        self.cache_path = cache_path
         self.zip = None
         self.raw = None
         self.place = ""
@@ -409,6 +411,40 @@ class Fetcher(threading.Thread):
         self.kp_fc = []
         self.kp_t = 0.0
         self.next_kp = 0.0
+        self.load_cache()
+
+    # -- remember the last good data across restarts, so a reboot never blanks the sign --
+    def load_cache(self):
+        if not self.cache_path:
+            return
+        try:
+            with open(self.cache_path) as f:
+                c = json.load(f)
+            for z, g in (c.get("geo") or {}).items():
+                self.geo[str(z)] = (float(g[0]), float(g[1]), str(g[2]))
+            raw = c.get("raw")
+            if isinstance(raw, dict) and "current" in raw and "daily" in raw:
+                self.zip, self.raw, self.place, self.t = str(c["zip"]), raw, str(c["place"]), float(c["t"])
+                self.next_try = self.t + REFRESH_EVERY
+            if isinstance(c.get("kp_now"), (int, float)):
+                self.kp_now, self.kp_fc, self.kp_t = float(c["kp_now"]), list(c.get("kp_fc") or []), float(c.get("kp_t", 0))
+        except Exception:
+            pass
+
+    def save_cache(self):
+        if not self.cache_path:
+            return
+        try:
+            tmp = self.cache_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"zip": self.zip, "raw": self.raw, "place": self.place, "t": self.t,
+                           "geo": {z: list(g) for z, g in self.geo.items()},
+                           "kp_now": self.kp_now, "kp_fc": self.kp_fc, "kp_t": self.kp_t}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.cache_path)
+        except Exception:
+            pass
 
     def run(self):
         while True:
@@ -433,6 +469,7 @@ class Fetcher(threading.Thread):
         z = (cfg.get("weather") or {}).get("zip")
         if (cfg.get("nightshift") or {}).get("enabled") and z and z not in self.geo:
             self.geo[z] = lookup_zip(z)
+            self.save_cache()
 
     def tick(self):
         w = self.get_config()["weather"]
@@ -448,6 +485,7 @@ class Fetcher(threading.Thread):
         raw = http_json(FORECAST % (lat, lon), timeout=20)
         self.raw, self.place, self.t, self.error = raw, place, time.time(), None
         self.next_try = time.time() + REFRESH_EVERY
+        self.save_cache()
 
     def space_tick(self):
         """Northern lights data (NOAA), refreshed every 5 minutes while that display is on."""
@@ -478,6 +516,7 @@ class Fetcher(threading.Thread):
             raise OSError("no Kp data")
         self.kp_now, self.kp_fc, self.kp_t = now, fc, time.time()
         self.next_kp = time.time() + 5 * 60
+        self.save_cache()
 
     def view(self, now_ts=None):
         now_ts = now_ts or time.time()
