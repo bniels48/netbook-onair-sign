@@ -41,7 +41,7 @@
   .times > div { flex: 1; }
   button.small { padding: 10px; font-size: 14px; }
   #zipinfo { font-size: 14px; min-height: 18px; margin-top: 6px; }
-  #cmsg { margin-top: 10px; min-height: 22px; font-size: 15px; }
+  .cmsg { margin-top: 10px; min-height: 22px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -62,6 +62,8 @@
       <option value="720">720p</option>
     </select>
     <div class="row"><input type="checkbox" id="m" checked><span>Mute the stream</span></div>
+    <button class="go" style="margin-top:16px" onclick="saveCfg()">Save settings</button>
+    <div class="cmsg"></div>
   </div>
 
   <div class="sec" id="weather">
@@ -82,6 +84,8 @@
     <div id="wins"></div>
     <button class="alt small" onclick="addWin()">+ Add a time window</button>
     <div class="dim">With no windows, the weather shows all the time (untick &ldquo;Show the weather&rdquo; to turn it off). With windows, the sign goes to sleep outside them (if screen sleep is on below). A window that ends before it starts, like 10 PM to 6 AM, runs past midnight.</div>
+    <button class="go" style="margin-top:16px" onclick="saveCfg()">Save settings</button>
+    <div class="cmsg"></div>
   </div>
 
   <div class="sec" id="screen">
@@ -95,10 +99,10 @@
     <div class="dim">Let go of the slider to preview that color on the sign for 10 seconds. Remember to press Save settings to keep it.</div>
     <div class="dim">Shifts the white point from sunset, fully warm about 35 minutes later, and back to normal at sunrise. Uses the ZIP code from the Weather section for sunset times.</div>
     <div class="dim" id="nsinfo"></div>
+    <button class="go" style="margin-top:16px" onclick="saveCfg()">Save settings</button>
+    <div class="cmsg"></div>
   </div>
 
-  <button class="go" style="margin-top:22px" onclick="saveCfg()">Save settings</button>
-  <div id="cmsg"></div>
   <div class="dim">Saving reloads the sign automatically. (Wi-Fi and Ethernet below save on their own.)</div>
 
   <div class="sec" id="network">
@@ -464,7 +468,7 @@ async function loadCfg() {
   renderCfg();
 }
 
-function setCMsg(t, cls) { $("cmsg").textContent = t || ""; $("cmsg").className = cls || ""; }
+function setCMsg(t, cls) { document.querySelectorAll(".cmsg").forEach(e => { e.textContent = t || ""; e.className = "cmsg " + (cls || ""); }); }
 async function saveCfg() {
   const zip = $("wxzip").value.replace(/\D/g, "");
   if ($("wxon").checked && zip.length !== 5) { setCMsg("Enter a 5-digit ZIP code to turn the weather on.", "warn"); return; }
