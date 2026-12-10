@@ -28,6 +28,7 @@ DEFAULT_WEATHER = {
     "units": "F",
     "moon": True,
     "sun": True,
+    "anim": True,
     "aurora": True,
     "windows": [],                  # no windows = show the weather at all times
 }
@@ -83,7 +84,7 @@ def clean_config(w):
         windows.append({"days": days, "start": _hhmm(x.get("start"), "06:00"), "end": _hhmm(x.get("end"), "22:00")})
     units = "C" if str(w.get("units", "F")).upper() == "C" else "F"
     return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units,
-            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
+            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "anim": bool(w.get("anim", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
 
 
 def _mins(s):
@@ -240,11 +241,36 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
         "units": {"temp": units if metric else "F", "wind": "km/h" if metric else "mph"},
         "current": {"temp": T(c["temperature_2m"]), "feels": T(c["apparent_temperature"]),
                     "kind": kind(code), "name": NAMES.get(code, ""), "isDay": bool(c.get("is_day", 1)),
+                    "intensity": intensity(code), "daypart": daypart(d["sunrise"][0], d["sunset"][0], now),
                     "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m")},
         "hi": T(hi), "lo": T(lo), "summary": summary, "gear": gear, "days": days,
         "sunrise": _clock(d["sunrise"][i]), "sunset": _clock(d["sunset"][i]),
         "sun": sun_view(d["sunrise"][i], d["sunset"][i], now),
     }
+
+
+def intensity(code):
+    """0 light, 1 moderate, 2 heavy: how many drops or flakes the background draws."""
+    if code in (65, 67, 75, 82, 86, 99, 96):
+        return 2
+    if code in (63, 73, 81, 85, 95, 57, 66):
+        return 1
+    return 0
+
+
+def daypart(rise_iso, set_iso, now):
+    """night / dawn / day / dusk for the wallpaper: dawn and dusk are about 40 minutes either side of sunrise and sunset."""
+    try:
+        r = datetime.strptime(rise_iso, "%Y-%m-%dT%H:%M")
+        s = datetime.strptime(set_iso, "%Y-%m-%dT%H:%M")
+    except Exception:
+        return "day"
+    m = lambda a: abs((now - a).total_seconds()) / 60.0
+    if m(r) <= 40:
+        return "dawn"
+    if m(s) <= 40:
+        return "dusk"
+    return "day" if r < now < s else "night"
 
 
 def sun_view(rise_iso, set_iso, now):
@@ -459,6 +485,7 @@ class Fetcher(threading.Thread):
             return None
         w = self.get_config()["weather"]
         v = make_view(self.raw, self.place, self.zip, now_ts, self.t, w.get("units", "F"))
+        v["anim"] = bool(w.get("anim", True))
         if not w.get("sun", True):
             v["sun"] = None
         if w.get("moon", True):

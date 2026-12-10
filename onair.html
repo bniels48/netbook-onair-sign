@@ -37,7 +37,12 @@
   #wx.t-rain  { --wx1: #1f2d44; --wx2: #4f6f93; }
   #wx.t-snow  { --wx1: #54708f; --wx2: #c3d6e8; }
   #wx.t-storm { --wx1: #1a1530; --wx2: #4a3f72; }
+  #wx.t-sleet { --wx1: #2c3a52; --wx2: #7f9bb8; }
   #wx.t-fog   { --wx1: #5d6772; --wx2: #b4bcc4; }
+  #wx.t-dawn { --wx1: #3a4a8c; --wx2: #f0b98a; }
+  #wx.t-dusk { --wx1: #232c6b; --wx2: #e98a62; }
+  #wxBg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+  #wx > *:not(#wxBg) { position: relative; z-index: 1; }
   #wxTop { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.6vh; font-weight: 600; opacity: .92; }
   #wxPlace { font-size: 3vh; font-weight: 800; letter-spacing: .02em; }
   #wxHero { display: flex; align-items: center; justify-content: center; gap: 3vw; }
@@ -88,6 +93,7 @@
 </head>
 <body>
 <div id="wx">
+  <canvas id="wxBg"></canvas>
   <div id="wxTop"><span id="wxPlace"></span><span id="wxTime"></span></div>
   <div id="wxHero"><svg id="wxIcon"><use href="#i-clear-day"/></svg><div id="wxTemp"></div></div>
   <div><div id="wxCond"></div><div id="wxFeels"></div></div>
@@ -184,7 +190,8 @@ function iconId(kind, isDay) {
   return "i-" + kind;
 }
 function theme(v) {
-  const k = v.current.kind;
+  const k = v.current.kind, dp = v.current.daypart;
+  if ((dp === "dawn" || dp === "dusk") && (k === "clear" || k === "partly" || k === "cloud")) return "t-" + dp;
   if (k === "clear" || k === "partly") return v.current.isDay ? "t-clear-day" : (k === "clear" ? "t-clear-night" : "t-cloud");
   return "t-" + k;
 }
@@ -281,6 +288,108 @@ function tickClock() {
   t.textContent = n.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + "  " +
                   n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
+
+/* ---------- animated weather wallpaper ----------
+   One small canvas (half resolution, ~14 fps) behind the weather cards: drifting clouds, rain, snow,
+   stars, lightning, fog and a sun glow. It only runs while the weather screen is showing. */
+const bg = (() => {
+  const cv = document.getElementById("wxBg"), ctx = cv.getContext("2d");
+  const FRAC = 0.42, FRAME_MS = 4000;   // gentle, not smooth: on the netbook (software rendering) one frame costs about 0.3 s of CPU, so the wallpaper changes every few seconds
+  let key = "", raf = 0, last = 0, W = 0, H = 0, S = null, t0 = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function size() { W = cv.width = Math.round(innerWidth / 2); H = cv.height = Math.round(innerHeight * FRAC / 2); cv.style.height = (FRAC * 100) + "%"; }
+  function cloudSprite(rgb, a) {
+    const c = document.createElement("canvas"); c.width = 120; c.height = 56; const x = c.getContext("2d");
+    [[34, 34, 22], [58, 26, 26], [84, 33, 21], [48, 38, 20], [72, 40, 19]].forEach(p => {
+      const g = x.createRadialGradient(p[0], p[1], 1, p[0], p[1], p[2]);
+      g.addColorStop(0, "rgba(" + rgb + "," + a + ")"); g.addColorStop(1, "rgba(" + rgb + ",0)");
+      x.fillStyle = g; x.beginPath(); x.arc(p[0], p[1], p[2], 0, 6.2832); x.fill();
+    });
+    return c;
+  }
+  function build(v) {
+    const k = v.current.kind, dp = v.current.daypart, it = v.current.intensity || 0, night = dp === "night" || !v.current.isDay;
+    const wind = Math.min(1, (v.current.wind || 0) / (v.units.temp === "F" ? 35 : 56));
+    const s = { k, dp, night, wind, clouds: [], drops: [], flakes: [], stars: [], fog: [], flash: 0, nextFlash: 4, shoot: null, nextShoot: 6 };
+    const cloudy = { partly: 3, cloud: 6, rain: 5, sleet: 5, snow: 5, storm: 6, fog: 0, clear: 0 }[k] || 0;
+    const dark = k === "storm" || k === "rain" || k === "sleet";
+    const tint = dark ? "45,52,70" : (night ? "120,130,160" : (k === "snow" ? "235,240,248" : "255,255,255"));
+    const alpha = dark ? 0.7 : (night ? 0.35 : (k === "cloud" ? 0.38 : 0.45));
+    s.sprite = cloudy ? cloudSprite(tint, alpha) : null;
+    for (let i = 0; i < cloudy; i++) s.clouds.push({ x: rnd(-60, W), y: rnd(-8, H * 0.5), sc: rnd(1.3, 2.4), sp: rnd(0.08, 0.22) * (1 + wind * 2.5) });
+    const nd = [[55, 100, 150], [90, 150, 200], [120, 190, 260]][Math.min(2, it)][k === "storm" ? 2 : 0 + (k === "rain" ? 1 : 0)];
+    const nr = k === "sleet" ? Math.round(nd * 0.5) : nd;
+    if (k === "rain" || k === "storm" || k === "sleet") for (let i = 0; i < nr; i++) s.drops.push({ x: rnd(0, W + 40), y: rnd(0, H), l: rnd(7, 14), v: rnd(9, 15) });
+    const nf = [[55, 100, 150], [80, 135, 185], [105, 170, 230]][Math.min(2, it)][k === "snow" ? 0 : 1];
+    if (k === "snow" || k === "sleet") for (let i = 0; i < (k === "sleet" ? Math.round(nf * 0.4) : nf); i++) s.flakes.push({ x: rnd(0, W), y: rnd(0, H), r: rnd(1.2, 3), v: rnd(0.6, 1.5), ph: rnd(0, 6.28), sw: rnd(0.4, 1.2) });
+    if ((k === "clear" || k === "partly" || k === "cloud") && (night || dp === "dusk" || dp === "dawn"))
+      for (let i = 0; i < 45; i++) s.stars.push({ x: rnd(0, W), y: rnd(0, H * 0.8), r: rnd(0.4, 1.1), ph: rnd(0, 6.28), sp: rnd(0.8, 2.2) });
+    if (k === "fog") for (let i = 0; i < 5; i++) s.fog.push({ y: rnd(0, H), h: rnd(40, 90), x: rnd(-W, 0), sp: rnd(0.08, 0.2) });
+    return s;
+  }
+  function frame(ts) {
+    const wait = S && S.flash > 0 ? 180 : FRAME_MS; raf = setTimeout(frame, wait);
+    ts = performance.now();
+    const s = S; if (!s) return; const t = (ts - t0) / 1000, k = 3;
+    ctx.clearRect(0, 0, W, H);
+    if ((s.k === "clear" || s.k === "partly") && !s.night && s.dp === "day") {
+      const pr = 0.88 + 0.12 * Math.sin(t * 0.6), g = ctx.createRadialGradient(W * 0.82, H * 0.04, 2, W * 0.82, H * 0.04, W * 0.95 * pr);
+      g.addColorStop(0, "rgba(255,244,190,.9)"); g.addColorStop(0.35, "rgba(255,230,150,.4)"); g.addColorStop(1, "rgba(255,230,150,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    s.stars.forEach(o => {
+      ctx.globalAlpha = (s.dp === "night" ? 0.85 : 0.35) * (0.45 + 0.55 * Math.sin(t * o.sp + o.ph) ** 2);
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 6.2832); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    s.fog.forEach(f => {
+      f.x += f.sp * 20 * (1 + s.wind * 3); if (f.x > 0) f.x = -W;
+      const g = ctx.createLinearGradient(f.x, 0, f.x + W * 2, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, "rgba(255,255,255,.3)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g; ctx.fillRect(f.x, f.y, W * 2, f.h);
+    });
+    if (s.sprite) s.clouds.forEach(c => {
+      c.x += c.sp * 20; if (c.x > W + 10) { c.x = -120 * c.sc; c.y = rnd(-8, H * 0.5); }
+      ctx.drawImage(s.sprite, c.x, c.y, 120 * c.sc, 56 * c.sc);
+    });
+    if (s.drops.length) {
+      ctx.strokeStyle = "rgba(205,225,255,.5)"; ctx.lineWidth = 1; ctx.beginPath();
+      const sl = 0.12 + s.wind * 0.5;
+      s.drops.forEach(d => {
+        ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * sl, d.y + d.l);
+        d.y = rnd(-d.l, H); d.x = rnd(0, W + 40);
+      });
+      ctx.stroke();
+    }
+    if (s.flakes.length) {
+      ctx.fillStyle = "rgba(255,255,255,.88)"; ctx.beginPath();
+      s.flakes.forEach(f => {
+        ctx.moveTo(f.x + f.r, f.y); ctx.arc(f.x, f.y, f.r, 0, 6.2832);
+        f.y = rnd(-4, H); f.x = rnd(0, W);
+      });
+      ctx.fill();
+    }
+    if (s.k === "storm") {
+      s.nextFlash -= 4;
+      if (s.nextFlash < 0) { s.flash = 1; s.nextFlash = rnd(5, 12); }
+      if (s.flash > 0) { ctx.fillStyle = "rgba(255,255,255," + (0.42 * s.flash * (Math.random() < 0.3 ? 0.4 : 1)) + ")"; ctx.fillRect(0, 0, W, H); s.flash -= 0.5; }
+    }
+    ctx.globalCompositeOperation = "destination-out";
+    const fd = ctx.createLinearGradient(0, H * 0.6, 0, H); fd.addColorStop(0, "rgba(0,0,0,0)"); fd.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.fillStyle = fd; ctx.fillRect(0, H * 0.6, W, H * 0.4); ctx.globalCompositeOperation = "source-over";
+  }
+  function start() { if (!raf) { t0 = performance.now(); raf = setTimeout(frame, 50); } }
+  function stop() { if (raf) { clearTimeout(raf); raf = 0; } ctx.clearRect(0, 0, W, H); key = ""; }
+  return {
+    sync(show, v) {
+      if (!show || !v || !v.ok || v.anim === false) { stop(); return; }
+      const c = v.current, k2 = [c.kind, c.daypart, c.isDay, c.intensity, Math.round((c.wind || 0) / 8)].join("|");
+      if (k2 !== key) { key = k2; size(); S = build(v); }
+      start();
+    }
+  };
+})();
+
 async function loadWeather() {
   try {
     const r = await fetch("/weather", { cache: "no-store" });
@@ -297,6 +406,7 @@ function render() {
   awake = !!latest || !!manual || showWx;
   document.body.classList.toggle("weather", showWx);
   if (showWx) renderWeather();
+  bg.sync(showWx, wx);
   document.body.classList.toggle("live", !!latest || !!manual);
   document.body.classList.toggle("manual", !!manual);
   document.body.classList.toggle("nostream", !latest);
