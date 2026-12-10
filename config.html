@@ -88,11 +88,11 @@
     <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
     <div class="dim">If this is off, the sign shows a plain &ldquo;Come on in&rdquo; screen instead of sleeping.</div>
     <div class="row" style="margin-top:14px"><input type="checkbox" id="nson"><span>Night shift: warm the screen colors after sunset</span></div>
-    <div class="row"><span>Strength</span>
-      <select id="nsk"><option value="4500">Mild (4500K)</option><option value="3500">Medium (3500K)</option>
-        <option value="3000">Strong (3000K)</option><option value="2500">Extreme (2500K)</option></select></div>
+    <div class="row" style="display:block"><span>Strength: <b id="nskv">3500K</b></span>
+      <input type="range" id="nsk" min="1000" max="6000" step="100" value="3500" style="width:100%;margin-top:6px">
+      <div class="dim" style="display:flex;justify-content:space-between;margin:2px 0 0"><span>1000K warmest</span><span>6000K barely warm</span></div></div>
+    <div class="dim">Let go of the slider to preview that color on the sign for 10 seconds. Remember to press Save settings to keep it.</div>
     <div class="dim">Shifts the white point from sunset, fully warm about 35 minutes later, and back to normal at sunrise. Uses the ZIP code from the Weather section for sunset times.</div>
-    <div class="row"><button type="button" class="go" style="width:auto;padding:8px 16px;margin:6px 0" onclick="previewNight()">Preview on the sign (1 minute)</button></div>
     <div class="dim" id="nsinfo"></div>
   </div>
 
@@ -427,7 +427,8 @@ function renderCfg() {
   renderWins();
   const ns = cfg.nightshift || { enabled: false, kelvin: 3500 };
   $("nson").checked = !!ns.enabled;
-  $("nsk").value = [4500, 3500, 3000, 2500].includes(ns.kelvin) ? String(ns.kelvin) : "3500";
+  $("nsk").value = String(Math.max(1000, Math.min(6000, ns.kelvin || 3500)));
+  $("nskv").textContent = $("nsk").value + "K";
   if (cfg.weather.zip) checkZip();
   loadNight();
 }
@@ -435,9 +436,12 @@ function renderCfg() {
 async function previewNight() {
   try {
     await api("/api/night/preview", { kelvin: parseInt($("nsk").value, 10) });
-    $("nsinfo").textContent = "Showing the selected strength on the sign for 1 minute, then it goes back to the normal schedule.";
+    $("nsinfo").textContent = "Showing " + $("nsk").value + "K on the sign for 10 seconds.";
+    setTimeout(loadNight, 11000);
   } catch (e) { $("nsinfo").textContent = "Couldn't reach the sign."; }
 }
+$("nsk").addEventListener("input", () => { $("nskv").textContent = $("nsk").value + "K"; });
+$("nsk").addEventListener("change", previewNight);
 
 async function loadNight() {
   const el = $("nsinfo");

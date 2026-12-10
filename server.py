@@ -21,7 +21,7 @@ CONFIG_FILE = os.path.join(ROOT, "config.json")
 AUTO = {"mode": "auto"}
 DEFAULT_CONFIG = {"maxHeight": 360, "muted": True, "sleepIdle": True, "streamers": [], "rev": 0,
                   "weather": weather.default_weather(), "nightshift": nightshift.default_night()}
-PREVIEW = {"k": nightshift.NORMAL_K, "until": 0.0}   # "Preview" button on the config page
+PREVIEW = {"k": nightshift.NORMAL_K, "until": 0.0}   # strength slider on the config page
 AWAKE = {"awake": True, "t": 0.0}   # last report from the sign page (in memory only)
 ALLOWED_HEIGHTS = (0, 160, 360, 480, 720)   # 0 = no video
 NET_HELPER = "/usr/local/sbin/doorsign-net"   # root helper, called through sudo
@@ -211,13 +211,13 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception:
             return self._json({"error": "bad request"}, 400)
 
-        if path == "/api/night/preview":     # show the warm colors for 60 s, then back to the real schedule
+        if path == "/api/night/preview":     # show the warm colors for 10 s, then back to the real schedule
             try:
                 k = max(nightshift.MIN_K, min(nightshift.NORMAL_K, int(body.get("kelvin", 3500))))
             except Exception:
                 k = 3500
-            PREVIEW["k"], PREVIEW["until"] = k, time.time() + 60
-            return self._json({"ok": True, "kelvin": k, "seconds": 60})
+            PREVIEW["k"], PREVIEW["until"] = k, time.time() + 10
+            return self._json({"ok": True, "kelvin": k, "seconds": 10})
 
         if path == "/set":
             if body.get("mode") == "manual":

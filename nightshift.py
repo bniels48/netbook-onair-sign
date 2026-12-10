@@ -8,7 +8,7 @@ point wouldn't move. Scaling each channel's ramp does."""
 import math
 
 NORMAL_K = 6500
-MIN_K = 2000
+MIN_K = 1000
 STRENGTHS = {"mild": 4500, "medium": 3500, "strong": 3000, "extreme": 2500}
 SUNSET_EL = -0.833          # sun's centre this far below the horizon = sunset/sunrise
 FULL_EL = -6.0              # end of civil twilight: fully warm by here (about 35-40 min after sunset)
