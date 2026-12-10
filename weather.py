@@ -27,6 +27,7 @@ DEFAULT_WEATHER = {
     "zip": "",
     "units": "F",
     "moon": True,
+    "sun": True,
     "aurora": True,
     "windows": [],                  # no windows = show the weather at all times
 }
@@ -82,7 +83,7 @@ def clean_config(w):
         windows.append({"days": days, "start": _hhmm(x.get("start"), "06:00"), "end": _hhmm(x.get("end"), "22:00")})
     units = "C" if str(w.get("units", "F")).upper() == "C" else "F"
     return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units,
-            "moon": bool(w.get("moon", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
+            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
 
 
 def _mins(s):
@@ -241,8 +242,31 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
                     "kind": kind(code), "name": NAMES.get(code, ""), "isDay": bool(c.get("is_day", 1)),
                     "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m")},
         "hi": T(hi), "lo": T(lo), "summary": summary, "gear": gear, "days": days,
-        "sunrise": _clock(d["sunrise"][0]), "sunset": _clock(d["sunset"][0]),
+        "sunrise": _clock(d["sunrise"][i]), "sunset": _clock(d["sunset"][i]),
+        "sun": sun_view(d["sunrise"][i], d["sunset"][i], now),
     }
+
+
+def sun_view(rise_iso, set_iso, now):
+    """Sunrise, sunset and day length for the focus day, plus a hint of what comes next."""
+    try:
+        r = datetime.strptime(rise_iso, "%Y-%m-%dT%H:%M")
+        s = datetime.strptime(set_iso, "%Y-%m-%dT%H:%M")
+    except Exception:
+        return None
+    mins = int((s - r).total_seconds() // 60)
+    if now < r:
+        nxt = "Sunrise in " + _span(int((r - now).total_seconds() // 60))
+    elif now < s:
+        nxt = "Sunset in " + _span(int((s - now).total_seconds() // 60))
+    else:
+        nxt = ""
+    return {"rise": _clock(rise_iso), "set": _clock(set_iso), "daylight": _span(mins), "next": nxt}
+
+
+def _span(mins):
+    h, m = divmod(max(0, mins), 60)
+    return ("%dh %02dm" % (h, m)) if h else ("%d min" % m)
 
 
 # ---------------- moon ----------------
@@ -435,6 +459,8 @@ class Fetcher(threading.Thread):
             return None
         w = self.get_config()["weather"]
         v = make_view(self.raw, self.place, self.zip, now_ts, self.t, w.get("units", "F"))
+        if not w.get("sun", True):
+            v["sun"] = None
         if w.get("moon", True):
             v["moon"] = moon_info(now_ts)
         if w.get("aurora", True):

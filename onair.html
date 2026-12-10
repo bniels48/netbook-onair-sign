@@ -66,13 +66,20 @@
   .day .dp { font-size: 1.8vh; color: #9fd8ff; height: 2.2vh; margin-top: .2vh; }
   /* ---------- moon + northern lights ---------- */
   #wx { --aur-r: #ff7b7b; --aur-y: #ffd23f; --aur-g: #5df08a; }
-  #wxSky { display: flex; gap: 2.5vw; }
-  .skycard { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2.4vw; background: rgba(0,0,0,.26); border-radius: 2.2vh; padding: .9vh 2.6vw; }
+  #wxSky { display: flex; flex-wrap: wrap; gap: 1.2vh 2.5vw; }
+  .skycard.suncard { flex: 1 1 100%; justify-content: space-between; gap: 1.5vw; padding: .6vh 3vw; }
+  .suncard .st { white-space: nowrap; }
+  .suncard .sv { font-size: 2.3vh; margin-top: 0; }
+  .suncard .sk { font-size: 1.4vh; }
+  .suncard .ss { font-size: 1.5vh; margin-top: 0; }
+  .suncard .sunmid { text-align: center; }
+  .suncard .sunr { text-align: right; }
+  .skycard { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2.4vw; background: rgba(0,0,0,.26); border-radius: 2.2vh; padding: .6vh 2.6vw; }
   .skycard svg { width: 6.4vh; height: 6.4vh; flex: none; }
   .skycard .st { min-width: 0; line-height: 1.15; }
   .skycard .sk { font-size: 1.6vh; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .65; }
   .skycard .sv { font-size: 2.5vh; font-weight: 800; margin-top: .2vh; }
-  .skycard .ss { font-size: 1.8vh; opacity: .85; margin-top: .2vh; }
+  .skycard .ss { font-size: 1.6vh; opacity: .85; margin-top: .1vh; }
   #wxAur { flex-direction: column; align-items: flex-start; gap: 0; justify-content: center; }
   #wxAur .sv { font-size: 3.5vh; line-height: 1; }
   .lv-red { color: var(--aur-r); } .lv-yellow { color: var(--aur-y); } .lv-green { color: var(--aur-g); }
@@ -237,6 +244,18 @@ function moonSvg(frac) {
 function renderSky(v) {
   const box = document.getElementById("wxSky"); box.textContent = "";
   const mk = (cls, t) => { const e = document.createElement("div"); e.className = cls; e.textContent = t; return e; };
+  if (v.sun) {
+    const u = v.sun, card = document.createElement("div"); card.className = "skycard suncard";
+    const col = (arrow, label, time) => {
+      const c = document.createElement("div"); c.className = "st";
+      c.append(mk("sk", arrow + " " + label), mk("sv", time)); return c;
+    };
+    const mid = document.createElement("div"); mid.className = "st sunmid";
+    mid.append(mk("sk", "Daylight " + u.daylight));
+    if (u.next) mid.append(mk("sv", u.next));
+    const right = col("\u2193", "Sunset", u.set); right.classList.add("sunr");
+    card.append(col("\u2191", "Sunrise", u.rise), mid, right); box.append(card);
+  }
   if (v.moon) {
     const card = document.createElement("div"); card.className = "skycard";
     const st = document.createElement("div"); st.className = "st";
@@ -255,7 +274,7 @@ function renderSky(v) {
     } else { card.classList.add("gone"); card.append(mk("sv", "\u2014"), mk("ss", "Data unavailable")); }
     box.append(card);
   }
-  box.style.display = (v.moon || v.aurora) ? "flex" : "none";
+  box.style.display = (box.childElementCount) ? "flex" : "none";
 }
 function tickClock() {
   const t = document.getElementById("wxTime"), n = new Date();
