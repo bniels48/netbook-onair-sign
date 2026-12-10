@@ -42,6 +42,18 @@
   button.small { padding: 10px; font-size: 14px; }
   #zipinfo { font-size: 14px; min-height: 18px; margin-top: 6px; }
   .cmsg { margin-top: 10px; min-height: 22px; font-size: 15px; }
+  /* wide screens: sections flow into columns */
+  .sec { break-inside: avoid; }
+  @media (min-width: 900px) {
+    body { max-width: 1280px; }
+    #grid { column-count: 2; column-gap: 36px; }
+    .sec h2:first-child { margin-top: 8px; }
+    nav { display: flex; gap: 18px; }
+  }
+  @media (min-width: 1400px) {
+    body { max-width: 1760px; }
+    #grid { column-count: 3; }
+  }
 </style>
 </head>
 <body>
@@ -49,6 +61,7 @@
   <div class="dim"><a href="/">&larr; Door sign control</a></div>
   <nav><a href="#streamers">Streamers</a><a href="#weather">Weather</a><a href="#screen">Screen</a><a href="#network">Network</a></nav>
 
+<div id="grid">
   <div class="sec" id="streamers">
     <h2>Streamers &amp; video</h2>
     <div id="list"></div>
@@ -101,9 +114,8 @@
     <div class="dim" id="nsinfo"></div>
     <button class="go" style="margin-top:16px" onclick="saveCfg()">Save settings</button>
     <div class="cmsg"></div>
+    <div class="dim">Saving reloads the sign automatically. (Wi-Fi and Ethernet save on their own.)</div>
   </div>
-
-  <div class="dim">Saving reloads the sign automatically. (Wi-Fi and Ethernet below save on their own.)</div>
 
   <div class="sec" id="network">
     <h2>Network</h2>
@@ -166,6 +178,7 @@
   </div>
 
   </div>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
