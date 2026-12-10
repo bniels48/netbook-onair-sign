@@ -225,7 +225,7 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
     summary = summarize(hi, d["weather_code"][i], rest, snow_in, gust, tomorrow, bool(c.get("is_day", 1)), metric)
 
     days = []
-    for j in range(1, min(6, len(d["time"]))):
+    for j in range(1, min(8, len(d["time"]))):
         code = d["weather_code"][j]
         days.append({
             "dow": datetime.strptime(d["time"][j], "%Y-%m-%d").strftime("%a"),
@@ -363,7 +363,7 @@ FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_min,"
             "precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,sunrise,sunset"
             "&hourly=precipitation_probability,weather_code"
-            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=6")
+            "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=8")
 
 
 class Fetcher(threading.Thread):
