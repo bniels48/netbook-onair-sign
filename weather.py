@@ -224,7 +224,12 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
     gust = d["wind_gusts_10m_max"][i] or 0.0
     gear = advise(hi, d["apparent_temperature_min"][i], c["apparent_temperature"], snow_in,
                   d["precipitation_sum"][i] or 0.0, pop, gust, codes or [d["weather_code"][i]])
+    baro = barometer(c, h, metric)
     summary = summarize(hi, d["weather_code"][i], rest, snow_in, gust, tomorrow, bool(c.get("is_day", 1)), metric)
+    if baro and baro["trend"] == "rapid-falling" and not tomorrow:
+        summary += " The barometer is dropping fast."
+    elif baro and baro["trend"] == "rapid-rising" and not tomorrow:
+        summary += " The barometer is climbing fast."
 
     days = []
     for j in range(1, min(8, len(d["time"]))):
@@ -243,11 +248,35 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
         "current": {"temp": T(c["temperature_2m"]), "feels": T(c["apparent_temperature"]),
                     "kind": kind(code), "name": NAMES.get(code, ""), "isDay": bool(c.get("is_day", 1)),
                     "intensity": intensity(code), "daypart": daypart(d["sunrise"][0], d["sunset"][0], now),
-                    "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m")},
+                    "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m"), "baro": baro},
         "hi": T(hi), "lo": T(lo), "summary": summary, "gear": gear, "days": days,
         "sunrise": _clock(d["sunrise"][i]), "sunset": _clock(d["sunset"][i]),
         "sun": sun_view(d["sunrise"][i], d["sunset"][i], now),
     }
+
+
+def barometer(c, h, metric):
+    """Sea-level pressure now plus its 3-hour trend, from Open-Meteo's current value and past hours."""
+    try:
+        p = float(c["pressure_msl"])
+    except Exception:
+        return None
+    change = None
+    try:
+        t = str(c["time"])[:13] + ":00"
+        n = h["time"].index(t)
+        for back in (3, 2, 1):
+            if n - back >= 0 and h["pressure_msl"][n - back] is not None:
+                change = (p - float(h["pressure_msl"][n - back])) * 3.0 / back      # hPa per 3 hours
+                break
+    except Exception:
+        pass
+    trend = None
+    if change is not None:
+        a = abs(change)
+        trend = "steady" if a < 1.0 else ("rapid-" if a >= 6.0 else "") + ("rising" if change > 0 else "falling")
+    return {"value": ("%.2f" % (p * 0.02953)) if not metric else str(round(p)), "unit": "hPa" if metric else "inHg",
+            "trend": trend, "change": None if change is None else round(change, 1)}
 
 
 def intensity(code):
@@ -386,10 +415,10 @@ def lookup_zip(z):
 
 
 FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day,relative_humidity_2m"
+            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day,relative_humidity_2m,pressure_msl"
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_min,"
             "precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,sunrise,sunset"
-            "&hourly=precipitation_probability,weather_code"
+            "&hourly=precipitation_probability,weather_code,pressure_msl&past_hours=6"
             "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=8")
 
 
@@ -425,7 +454,7 @@ class Fetcher(threading.Thread):
             raw = c.get("raw")
             if isinstance(raw, dict) and "current" in raw and "daily" in raw:
                 self.zip, self.raw, self.place, self.t = str(c["zip"]), raw, str(c["place"]), float(c["t"])
-                self.next_try = self.t + REFRESH_EVERY
+                self.next_try = self.t + REFRESH_EVERY if c.get("fmt") == FORECAST else 0.0   # request changed: refresh now, keep showing the old data meanwhile
             if isinstance(c.get("kp_now"), (int, float)):
                 self.kp_now, self.kp_fc, self.kp_t = float(c["kp_now"]), list(c.get("kp_fc") or []), float(c.get("kp_t", 0))
         except Exception:
@@ -437,7 +466,7 @@ class Fetcher(threading.Thread):
         try:
             tmp = self.cache_path + ".tmp"
             with open(tmp, "w") as f:
-                json.dump({"zip": self.zip, "raw": self.raw, "place": self.place, "t": self.t,
+                json.dump({"fmt": FORECAST, "zip": self.zip, "raw": self.raw, "place": self.place, "t": self.t,
                            "geo": {z: list(g) for z, g in self.geo.items()},
                            "kp_now": self.kp_now, "kp_fc": self.kp_fc, "kp_t": self.kp_t}, f)
                 f.flush()

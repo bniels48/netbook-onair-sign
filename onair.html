@@ -50,6 +50,7 @@
   #wxTemp { font-size: 13.5vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
   #wxTemp .u { font-size: 5vh; font-weight: 300; opacity: .65; vertical-align: top; margin-left: .6vw; position: relative; top: 1.2vh; }
   #wxCond { text-align: center; font-size: 3.7vh; font-weight: 700; }
+  .baro.rising { color: #a8f0b8; } .baro.falling { color: #ffd88a; }
   #wxFeels { text-align: center; font-size: 2.3vh; opacity: .85; margin-top: .4vh; }
   #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 4.2vh; font-weight: 700; }
   #wxHL b { font-size: 2.4vh; font-weight: 700; opacity: .75; margin-right: .6vw; letter-spacing: .08em; }
@@ -206,6 +207,16 @@ function renderWeather() {
   const u = document.createElement("span"); u.className = "u"; u.textContent = v.units.temp; $("wxTemp").append(u);
   $("wxCond").textContent = v.current.name;
   $("wxFeels").textContent = "Feels like " + v.current.feels + "\u00B0  \u00B7  Wind " + v.current.wind + " " + v.units.wind;
+  const bz = v.current.baro;
+  if (bz) {
+    const arrow = { "rapid-rising": "\u2191", rising: "\u2197", steady: "\u2192", falling: "\u2198", "rapid-falling": "\u2193" }[bz.trend] || "";
+    const word = { "rapid-rising": "rising fast", rising: "rising", steady: "steady", falling: "falling", "rapid-falling": "falling fast" }[bz.trend] || "";
+    const b = document.createElement("span"); b.className = "baro " + (bz.trend || "").replace("rapid-", "");
+    b.textContent = bz.value + " " + bz.unit + (arrow ? " " + arrow : "");
+    b.title = word;
+    $("wxFeels").append("  \u00B7  ", b);
+  }
+  { const px = Math.round(window.innerHeight * 0.023); fit($("wxFeels"), px, 11, px * 1.5, 0); }
   $("wxHi").textContent = " " + v.hi + "\u00B0"; $("wxLo").textContent = " " + v.lo + "\u00B0";
   $("wxLabel").textContent = v.label.toUpperCase();
   $("wxSumText").textContent = v.summary;
