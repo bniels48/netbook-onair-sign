@@ -30,6 +30,7 @@ DEFAULT_WEATHER = {
     "moon": True,
     "sun": True,
     "anim": True,
+    "hourly": True,
     "aurora": True,
     "windows": [],                  # no windows = show the weather at all times
 }
@@ -85,7 +86,7 @@ def clean_config(w):
         windows.append({"days": days, "start": _hhmm(x.get("start"), "06:00"), "end": _hhmm(x.get("end"), "22:00")})
     units = "C" if str(w.get("units", "F")).upper() == "C" else "F"
     return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units,
-            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "anim": bool(w.get("anim", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
+            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "anim": bool(w.get("anim", True)), "hourly": bool(w.get("hourly", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
 
 
 def _mins(s):
@@ -250,9 +251,31 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
                     "intensity": intensity(code), "daypart": daypart(d["sunrise"][0], d["sunset"][0], now),
                     "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m"), "baro": baro},
         "hi": T(hi), "lo": T(lo), "summary": summary, "gear": gear, "days": days,
+        "hours": hourly_view(c, h, T),
         "sunrise": _clock(d["sunrise"][i]), "sunset": _clock(d["sunset"][i]),
         "sun": sun_view(d["sunrise"][i], d["sunset"][i], now),
     }
+
+
+def hourly_view(c, h, T, count=7):
+    """The next few hours, starting with the current one: label, icon kind, temperature and chance of precipitation."""
+    try:
+        n = h["time"].index(str(c["time"])[:13] + ":00")
+    except Exception:
+        return None
+    out = []
+    for k in range(count):
+        j = n + k
+        if j >= len(h["time"]):
+            break
+        try:
+            hr = int(h["time"][j][11:13])
+            label = "Now" if k == 0 else "%d %s" % ((hr % 12) or 12, "AM" if hr < 12 else "PM")
+            out.append({"label": label, "kind": kind(h["weather_code"][j] or 0), "isDay": bool(h["is_day"][j]),
+                        "temp": T(h["temperature_2m"][j]), "pop": h["precipitation_probability"][j] or 0})
+        except Exception:
+            break
+    return out or None
 
 
 def barometer(c, h, metric):
@@ -418,7 +441,7 @@ FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
             "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day,relative_humidity_2m,pressure_msl"
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_min,"
             "precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,sunrise,sunset"
-            "&hourly=precipitation_probability,weather_code,pressure_msl&past_hours=6"
+            "&hourly=precipitation_probability,weather_code,pressure_msl,temperature_2m,is_day&past_hours=6"
             "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=8")
 
 
@@ -554,6 +577,8 @@ class Fetcher(threading.Thread):
         w = self.get_config()["weather"]
         v = make_view(self.raw, self.place, self.zip, now_ts, self.t, w.get("units", "F"))
         v["anim"] = bool(w.get("anim", True))
+        if not w.get("hourly", True):
+            v["hours"] = None
         if not w.get("sun", True):
             v["sun"] = None
         if w.get("moon", True):
