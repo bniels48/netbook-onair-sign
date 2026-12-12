@@ -172,6 +172,8 @@ class Handler(SimpleHTTPRequestHandler):
             cfg = load_config()
             s["cfgRev"] = cfg["rev"]
             s["weatherNow"] = weather_now(cfg)
+            try: s["uiRev"] = int(os.path.getmtime(os.path.join(ROOT, "onair.html")))
+            except OSError: s["uiRev"] = 0
             return self._json(s)
         if path in ("/api/config",):
             return self._json(load_config())

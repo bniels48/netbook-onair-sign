@@ -52,3 +52,14 @@ user_pref("browser.disableResetPrompt", true);
 user_pref("browser.warnOnQuit", false);
 user_pref("browser.messaging-system.whatsNewPanel.enabled", false);
 user_pref("app.normandy.enabled", false);
+
+// --- trim memory further (this machine has ~1 GB and has hung with Firefox running) ---
+user_pref("browser.sessionhistory.max_total_viewers", 0);
+user_pref("browser.cache.memory.enable", false);
+user_pref("image.mem.max_decoded_image_kb", 20480);
+user_pref("javascript.options.mem.high_water_mark", 64);
+user_pref("javascript.options.mem.gc_incremental_slice_ms", 20);
+user_pref("media.memory_cache_max_size", 8192);
+user_pref("extensions.update.enabled", false);
+user_pref("browser.search.update", false);
+user_pref("browser.urlbar.update2.engineAliasRefresh", false);
