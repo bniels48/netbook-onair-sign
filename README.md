@@ -7,6 +7,7 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 ## How it works
 
 - **Trigger:** the sign page connects to each streamer's **OBS WebSocket (v5)** and listens for stream start/stop. Nothing is added to OBS and the streamers' PCs do no extra encoding.
+- **TikTok LIVE (optional):** add a TikTok username to a streamer and the sign checks once a minute whether that account is live (it asks TikTok's public web endpoint, the same lookup their website makes), then shows the red border, On Air and Do Not Disturb with no video. It is unofficial and can break if TikTok changes things; OBS detection is unaffected. A streamer can have OBS, TikTok or both.
 - **Video:** the public Twitch player (capped quality, or "no video" for banner only). The most recently live streamer is shown.
 - **Manual status:** from your phone, set "Do Not Disturb / Unavailable", "On a call", "Busy, knock first" or custom text, shown for 30 minutes, 1 or 2 hours, until a specific time of day (like 6 PM), or until you clear it.
 - **Weather display:** current conditions, high and low, a seven-day forecast, a one-line summary of the day, and whether to bring a coat, snowsuit, snow boots or an umbrella. Fahrenheit or Celsius. Data comes from [Open-Meteo](https://open-meteo.com) (no account or key). After 8 PM it looks at tomorrow instead.
@@ -52,6 +53,7 @@ The control and settings pages have **no login** and use plain HTTP, so Wi-Fi an
 | `doorsign-net` | Root helper for Wi-Fi/Ethernet (with auto-rollback) |
 | `display-watch.py` | Turns the screen off when there is nothing to show, and applies night shift |
 | `nightshift.py` | Sun position, color temperature math, and the X RandR white-point setter |
+| `tiktok.py` | Optional TikTok LIVE check (polls TikTok's public web endpoint once a minute per username) |
 | `kiosk-user.js`, `firefox-policies.json` | Lightweight Firefox kiosk settings |
 | `setup-netbook.sh` | One-shot installer for Debian |
 

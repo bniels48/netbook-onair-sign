@@ -12,6 +12,7 @@ import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import nightshift
+import tiktok
 import weather
 
 PORT = int(os.environ.get("PORT", "80"))
@@ -51,6 +52,7 @@ def net_helper(cmd, payload=None, timeout=40):
 
 
 # ---------- weather ----------
+TT = tiktok.Poller(lambda: [x["tiktok"] for x in load_config().get("streamers", []) if x.get("tiktok")])
 WX = weather.Fetcher(lambda: load_config(), os.path.join(ROOT, "weather-cache.json"))
 
 
@@ -111,13 +113,16 @@ def clean_streamer(s):
     if obs and ":" not in obs:
         obs += ":4455"
     twitch = str(s.get("twitch", "")).strip().lower().rstrip("/").split("/")[-1]
-    if not obs or not twitch:
+    tt = tiktok.clean_user(s.get("tiktok", ""))
+    has_obs = bool(obs and twitch)       # OBS detection needs the address; Twitch gives the video
+    if not has_obs and not tt:
         return None
     return {
-        "name": name or twitch,
-        "obs": obs[:80],
-        "password": str(s.get("password", ""))[:128],
-        "twitch": twitch[:40],
+        "name": name or twitch or tt,
+        "obs": obs[:80] if has_obs else "",
+        "password": str(s.get("password", ""))[:128] if has_obs else "",
+        "twitch": twitch[:40] if has_obs else "",
+        "tiktok": tt,
     }
 
 
@@ -172,11 +177,14 @@ class Handler(SimpleHTTPRequestHandler):
             cfg = load_config()
             s["cfgRev"] = cfg["rev"]
             s["weatherNow"] = weather_now(cfg)
+            s["tiktok"] = TT.live_map()
             try: s["uiRev"] = int(os.path.getmtime(os.path.join(ROOT, "onair.html")))
             except OSError: s["uiRev"] = 0
             return self._json(s)
         if path in ("/api/config",):
             return self._json(load_config())
+        if path == "/api/tiktok":
+            return self._json(TT.status())
         if path == "/weather":
             v = WX.view()
             return self._json({"ok": True, **v} if v else {"ok": False, "error": WX.error or "no data yet"})

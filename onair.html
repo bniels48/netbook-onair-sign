@@ -147,7 +147,7 @@
 const CONFIG = { maxHeight: 360, muted: true, reloadAfterMs: 20000, streamers: [] };
 
 const statusEl = document.getElementById("status");
-let shown = null, reloadTimer = null, manual = null, cfgRev = null; let uiRev = null;
+let shown = null, reloadTimer = null, manual = null, cfgRev = null; let uiRev = null, tiktokLive = {};
 
 async function sha256b64(str) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
@@ -416,8 +416,10 @@ async function loadWeather() {
 }
 
 function render() {
-  const live = CONFIG.streamers.filter(s => s.liveSince);
-  const latest = live.sort((a, b) => b.liveSince - a.liveSince)[0] || null;
+  // live = OBS says streaming, or TikTok says the username is live
+  const since = s => s.liveSince || (s.tiktok && tiktokLive[s.tiktok]) || 0;
+  const live = CONFIG.streamers.filter(s => since(s));
+  const latest = live.sort((a, b) => since(b) - since(a))[0] || null;
 
   const showWx = !latest && !manual && weatherNow && !!wx && wx.ok;
   awake = !!latest || !!manual || showWx;
@@ -437,14 +439,16 @@ function render() {
   if (!CONFIG.streamers.length) {
     statusEl.textContent = "No streamers set up yet. Add them on the control page.";
   } else {
-    const connected = CONFIG.streamers.filter(s => s.connected).length;
-    statusEl.textContent = `OBS connected: ${connected}/${CONFIG.streamers.length}`;
+    const withObs = CONFIG.streamers.filter(s => s.obs);
+    const connected = withObs.filter(s => s.connected).length;
+    statusEl.textContent = `OBS connected: ${connected}/${withObs.length}`;
   }
 
   if (latest === shown) return;
   shown = latest;
   clearTimeout(reloadTimer);
-  if (!latest || novideo) { stopPlayer(); return; }
+  // video only when OBS reports the stream and a Twitch channel is set; TikTok lives get the banner only
+  if (!latest || novideo || !latest.liveSince || !latest.twitch) { stopPlayer(); return; }
 
   startPlayer(latest);
   reloadTimer = setTimeout(() => { if (shown === latest) startPlayer(latest); }, CONFIG.reloadAfterMs);
@@ -530,6 +534,8 @@ async function pollState() {
     // a new onair.html was deployed: reload the page (no browser restart needed)
     if (uiRev !== null && s.uiRev !== uiRev) { location.reload(); return; }
     uiRev = s.uiRev;
+    const tl = s.tiktok || {};
+    if (JSON.stringify(tl) !== JSON.stringify(tiktokLive)) { tiktokLive = tl; render(); }
     const m = s.mode === "manual" ? { mode: s.mode, title: s.title, footer: s.footer, until: s.until } : null;
     const wn = !!s.weatherNow;
     if (JSON.stringify(m) !== JSON.stringify(manual) || wn !== weatherNow) { manual = m; weatherNow = wn; render(); }
@@ -549,7 +555,7 @@ async function boot() {
     CONFIG.muted = c.muted !== false;
     CONFIG.streamers = c.streamers || [];
   } catch (e) { setTimeout(boot, 3000); return; }
-  CONFIG.streamers.forEach(connect);
+  CONFIG.streamers.filter(s => s.obs).forEach(connect);
   render();
   pollState();
   setInterval(pollState, 2000);

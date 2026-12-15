@@ -369,6 +369,7 @@ function renderStreamers() {
     field(card, "OBS address (IP:port)", "obs", i, "192.168.1.50:4455");
     field(card, "OBS WebSocket password", "password", i, "", "password");
     field(card, "Twitch channel", "twitch", i, "channelname");
+    field(card, "TikTok username (optional, shows On Air without video)", "tiktok", i, "username");
     const rm = document.createElement("button");
     rm.className = "alt small"; rm.textContent = "Remove";
     rm.onclick = () => { cfg.streamers.splice(i, 1); renderStreamers(); };
@@ -376,7 +377,7 @@ function renderStreamers() {
     box.append(card);
   });
 }
-function addStreamer() { cfg.streamers.push({ name: "", obs: "", password: "", twitch: "" }); renderStreamers(); }
+function addStreamer() { cfg.streamers.push({ name: "", obs: "", password: "", twitch: "", tiktok: "" }); renderStreamers(); }
 
 function renderWins() {
   const box = $("wins"); box.textContent = "";
