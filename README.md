@@ -12,6 +12,7 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 - **Themes** (`http://doorsign.local/themes`): install looks from GitHub repositories and switch between them without a reload. The [starter pack](https://github.com/bniels48/doorsign-themes) has thirteen, and its README explains how to make your own.
 - **Manual status:** from your phone, set "Do Not Disturb / Unavailable", "On a call", "Busy, knock first" or custom text, shown for 30 minutes, 1 or 2 hours, until a specific time of day (like 6 PM), or until you clear it.
 - **Weather display:** current conditions, high and low, a seven-day forecast, a one-line summary of the day, and whether to bring a coat, snowsuit, snow boots or an umbrella. Fahrenheit or Celsius. Data comes from [Open-Meteo](https://open-meteo.com) (no account or key). After 8 PM the high, low and summary are for tomorrow, and say so.
+- **Brightness:** a slider on the settings page sets the screen's real backlight as you drag it.
 - **Night shift:** from sunset the screen's white point warms (a slider from 1000K, very red, to 6000K, barely warm; letting go of the slider previews it on the sign for 10 seconds), fully warm about 35 minutes later, and eases back to normal around sunrise. Sun position is computed locally from your ZIP's location (set in the Weather section). It scales each color channel through X RandR gamma ramps, so white itself gets warmer, which a plain gamma tweak can't do.
 - **Weather wallpaper:** the background follows the conditions and time of day (clear sky with a sun glow, stars at night, dawn and dusk colors, drifting clouds, rain, snow, thunderstorms with lightning, fog). It is deliberately gentle, repainting every few seconds rather than smoothly, because the Atom netbook renders in software and smooth animation used almost all of its CPU. Can be switched off in settings.
 - **Barometer:** sea-level pressure on a little dial whose needle follows the real reading, with a 3-hour trend arrow, and a note in the summary when it is changing fast.
@@ -60,6 +61,7 @@ The control and settings pages have **no login** and use plain HTTP, so Wi-Fi an
 | `doorsign-net` | Root helper for Wi-Fi/Ethernet (with auto-rollback) |
 | `display-watch.py` | Turns the screen off when there is nothing to show, and applies night shift |
 | `nightshift.py` | Sun position, color temperature math, and the X RandR white-point setter |
+| `brightness.py` | The screen's backlight |
 | `tiktok.py` | Optional TikTok LIVE check (polls TikTok's public web endpoint once a minute per username) |
 | `kiosk-user.js`, `firefox-policies.json` | Lightweight Firefox kiosk settings |
 | `tests/test_sign.py` | Tests: `python3 tests/test_sign.py` |

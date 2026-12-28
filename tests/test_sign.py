@@ -191,6 +191,32 @@ class Themes(unittest.TestCase):
         self.assertEqual(ix["themes"], [])
 
 
+class Brightness(unittest.TestCase):
+    def test_slider(self):
+        d = os.path.join(TMP, "bl", "panel")
+        os.makedirs(d)
+        for n, v in (("max_brightness", "3984375"), ("brightness", "3984375")):
+            with open(os.path.join(d, n), "w") as f:
+                f.write(v)
+        level = lambda: int(open(os.path.join(d, "brightness")).read())
+        server.BL.sys = os.path.join(TMP, "nothing")
+        self.assertFalse(call("/api/brightness")[1]["ok"])
+        server.BL.sys = os.path.join(TMP, "bl")
+        self.assertEqual(call("/api/brightness")[1]["percent"], 100)
+        call("/api/brightness", {"percent": 50})
+        self.assertTrue(0.2 < level() / 3984375 < 0.3)
+        self.assertFalse(os.path.exists(server.BL.file))
+        self.assertEqual(call("/api/brightness", {"percent": -40, "save": True})[1]["percent"], 5)
+        self.assertGreater(level(), 0, "never fully dark")
+        call("/api/brightness", {"percent": 100})
+        again = server.brightness.Backlight(TMP, server.BL.sys)
+        again.start()
+        self.assertEqual(again.view()["percent"], 5, "back after a restart")
+        self.assertEqual(call("/api/brightness", {"percent": "x"})[0], 400)
+        server.BL.percent = None
+        self.assertEqual(call("/api/brightness")[1]["percent"], 5, "read back from the panel")
+
+
 class Clock(unittest.TestCase):
     def test_windows_without_building_the_forecast(self):
         f = weather.Fetcher(lambda: {})

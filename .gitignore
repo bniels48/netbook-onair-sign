@@ -10,3 +10,4 @@ themes.json
 themes/
 *.tmp
 config.json.bak
+brightness.json

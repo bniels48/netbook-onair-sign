@@ -12,6 +12,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import brightness
 import nightshift
 import themes
 import tiktok
@@ -64,6 +65,7 @@ def net_helper(cmd, payload=None, timeout=40):
 
 # ---------- weather ----------
 TH = themes.Store(ROOT)
+BL = brightness.Backlight(ROOT)
 TT = tiktok.Poller(lambda: [x["tiktok"] for x in load_config().get("streamers", []) if x.get("tiktok")])
 WX = weather.Fetcher(lambda: load_config(), os.path.join(ROOT, "weather-cache.json"))
 
@@ -304,6 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             return self._json({"awake": AWAKE["awake"], "age": time.time() - AWAKE["t"], "sleepIdle": cfg["sleepIdle"],
                                "kelvin": PREVIEW["k"] if time.time() < PREVIEW["until"] else night_info(cfg)["kelvin"]})
+        if path == "/api/brightness":
+            return self._json(BL.view())
         if path == "/api/night":
             return self._json(night_info(load_config()))
         if path == "/net/status":
@@ -344,6 +348,14 @@ class Handler(BaseHTTPRequestHandler):
                 k = 3500
             PREVIEW["k"], PREVIEW["until"] = k, time.time() + 10
             return self._json({"ok": True, "kelvin": k, "seconds": 10})
+
+        if path == "/api/brightness":        # live while the slider moves, remembered when it's let go
+            try:
+                return self._json(BL.set(body.get("percent"), save=bool(body.get("save"))))
+            except (TypeError, ValueError):
+                return self._json({"error": "bad request"}, 400)
+            except OSError:
+                return self._json(BL.view())
 
         if path == "/set":
             if body.get("mode") == "manual":
@@ -400,5 +412,6 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     WX.start()
     TT.start()
+    BL.start()
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

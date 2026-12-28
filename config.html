@@ -99,6 +99,9 @@
 
   <div class="sec" id="screen">
     <h2>Screen</h2>
+    <div class="row" style="display:block" id="blrow"><label for="bl" style="margin:0;color:inherit;font-size:15px">Brightness: <b id="blv">&hellip;</b></label>
+      <input type="range" id="bl" min="5" max="100" step="1" value="100" style="width:100%;margin-top:6px" disabled>
+      <div class="dim" id="blinfo">Changes the sign as you drag, and stays that way. No need to press Save.</div></div>
     <div class="row"><input type="checkbox" id="sl" checked><span>Turn the screen off when nothing is showing</span></div>
     <div class="dim">If this is off, the sign shows a plain &ldquo;Come on in&rdquo; screen instead of sleeping.</div>
     <div class="row" style="margin-top:14px"><input type="checkbox" id="nson"><span>Night shift: warm the screen colors after sunset</span></div>
@@ -464,6 +467,26 @@ async function previewNight() {
 }
 $("nsk").addEventListener("input", () => { $("nskv").textContent = $("nsk").value + "K"; });
 $("nsk").addEventListener("change", previewNight);
+
+/* ---------- backlight: sent while dragging (one request at a time), saved on release ---------- */
+let blBusy = false, blNext = null;
+async function sendBl(save) {
+  $("blv").textContent = $("bl").value + "%";
+  if (blBusy) { blNext = save || blNext === true; return; }
+  blBusy = true;
+  try { showBl(await api("/api/brightness", { percent: parseInt($("bl").value, 10), save }), true); }
+  catch (e) { $("blinfo").textContent = "Couldn't reach the sign."; }
+  blBusy = false;
+  if (blNext !== null) { const s = blNext; blNext = null; sendBl(s); }
+}
+function showBl(r, sent) {
+  $("bl").disabled = !r.ok;
+  if (!r.ok) { $("blv").textContent = "not available"; $("blinfo").textContent = r.error || ""; return; }
+  if (!sent) { $("bl").value = r.percent; $("blv").textContent = r.percent + "%"; }
+}
+$("bl").addEventListener("input", () => sendBl(false));
+$("bl").addEventListener("change", () => sendBl(true));
+api("/api/brightness").then(r => showBl(r, false)).catch(() => {});
 
 async function loadNight() {
   const el = $("nsinfo");

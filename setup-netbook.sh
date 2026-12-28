@@ -18,7 +18,7 @@ apt-get install -y firmware-b43-installer || echo "(no b43 firmware installed; f
 
 # --- app files ---
 mkdir -p "$H/onair"
-cp onair.html control.html config.html themes.html view.html server.py themes.py weather.py nightshift.py tiktok.py display-watch.py "$H/onair/"
+cp onair.html control.html config.html themes.html view.html server.py themes.py brightness.py weather.py nightshift.py tiktok.py display-watch.py "$H/onair/"
 install -m 755 -o root -g root doorsign-net /usr/local/sbin/doorsign-net
 # the wired interface name differs per machine (the helper defaults to enp2s0)
 ETHIF=$(ls /sys/class/net | grep -E '^(en|eth)' | head -1)
@@ -26,6 +26,13 @@ ETHIF=$(ls /sys/class/net | grep -E '^(en|eth)' | head -1)
 mkdir -p /var/lib/doorsign-net && chmod 700 /var/lib/doorsign-net
 echo "$U ALL=(root) NOPASSWD: /usr/local/sbin/doorsign-net" > /etc/sudoers.d/doorsign-net
 chmod 440 /etc/sudoers.d/doorsign-net
+
+# --- let the sign's user set the backlight (brightness slider on the settings page) ---
+usermod -aG video "$U"
+cat > /etc/udev/rules.d/90-doorsign-backlight.rules <<'EOT'
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+EOT
+udevadm control --reload && udevadm trigger -c add -s backlight || true
 
 # --- auto-login on tty1 so it comes back by itself after a power cut ---
 mkdir -p /etc/systemd/system/getty@tty1.service.d
