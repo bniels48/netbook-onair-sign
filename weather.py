@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 ZIP_RE = re.compile(r"^\d{5}$")
 UA = {"User-Agent": "netbook-onair-sign"}
@@ -203,12 +203,17 @@ def _clock(iso):
         return ""
 
 
+def _local_time(ts, offset):
+    """The sign's wall-clock time as a naive datetime, from the forecast's UTC offset."""
+    return datetime(1970, 1, 1) + timedelta(seconds=ts + offset)
+
+
 def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
     """Turn the raw Open-Meteo answer into what the sign shows. Cheap, so it runs on every request."""
     metric = units == "C"
     T = (lambda f: round((f - 32) * 5 / 9)) if metric else (lambda f: round(f))   # the numbers shown
     off = raw.get("utc_offset_seconds", 0)
-    now = datetime.utcfromtimestamp(now_ts + off)
+    now = _local_time(now_ts, off)
     tomorrow = now.hour >= TOMORROW_AFTER_HOUR
     i = 1 if tomorrow else 0
     c, d, h = raw["current"], raw["daily"], raw["hourly"]
@@ -308,7 +313,7 @@ def barometer(c, h, metric):
         a = abs(change)
         trend = "steady" if a < 1.0 else ("rapid-" if a >= 6.0 else "") + ("rising" if change > 0 else "falling")
     return {"value": ("%.2f" % (p * 0.02953)) if not metric else str(round(p)), "unit": "hPa" if metric else "inHg",
-            "trend": trend, "change": None if change is None else round(change, 1)}
+            "trend": trend, "hpa": round(p, 1), "change": None if change is None else round(change, 1)}
 
 
 def intensity(code):
@@ -576,8 +581,7 @@ class Fetcher(threading.Thread):
         if now is None:
             raise OSError("no Kp data")
         self.kp_now, self.kp_fc, self.kp_t = now, fc, time.time()
-        self.next_kp = time.time() + 5 * 60
-        self.save_cache()
+        self.next_kp = time.time() + 5 * 60        # goes to disk with the next forecast, to spare the drive
 
     def view(self, now_ts=None):
         now_ts = now_ts or time.time()
@@ -603,10 +607,10 @@ class Fetcher(threading.Thread):
 
     def active_now(self, windows, now_ts=None):
         """True when weather should be on screen right now (enabled, fresh data, inside a window)."""
-        v = self.view(now_ts)
-        if not v:
+        # asked every 2 s, so only look at the clock; building the whole forecast here cost the Atom real CPU time
+        if not self.raw or time.time() - self.t > STALE_AFTER:
             return False
-        return in_window(windows, datetime.strptime(v["now"], "%Y-%m-%dT%H:%M"))
+        return in_window(windows, _local_time(now_ts or time.time(), self.raw.get("utc_offset_seconds", 0)))
 
 
 def default_weather():

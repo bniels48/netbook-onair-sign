@@ -23,10 +23,6 @@ user_pref("gfx.webrender.software", true);
 user_pref("webgl.disabled", true);
 user_pref("media.hardware-video-decoding.enabled", false);
 
-// --- let the muted Twitch player autoplay with nobody clicking ---
-user_pref("media.autoplay.default", 0);
-user_pref("media.autoplay.blocking_policy", 0);
-
 // --- background chatter off ---
 user_pref("browser.safebrowsing.malware.enabled", false);
 user_pref("browser.safebrowsing.phishing.enabled", false);
@@ -59,7 +55,6 @@ user_pref("browser.cache.memory.enable", false);
 user_pref("image.mem.max_decoded_image_kb", 20480);
 user_pref("javascript.options.mem.high_water_mark", 64);
 user_pref("javascript.options.mem.gc_incremental_slice_ms", 20);
-user_pref("media.memory_cache_max_size", 8192);
 user_pref("extensions.update.enabled", false);
 user_pref("browser.search.update", false);
 user_pref("browser.urlbar.update2.engineAliasRefresh", false);

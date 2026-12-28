@@ -56,6 +56,8 @@ class Poller:
         self.get_users = get_users
         self.lock = threading.Lock()
         self.st = {}         # user -> {"live","since","miss","ok","err"}
+
+    def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
 
     def _fetch(self, user):

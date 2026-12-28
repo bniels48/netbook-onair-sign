@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Door Sign Themes</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 16px 16px 60px; background: #14161a; color: #fff; font-family: system-ui, Arial, sans-serif; max-width: 1280px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 0; color: #cfd6e4; overflow-wrap: anywhere; }
+  a { color: #7fb0ff; }
+  .dim { color: #8e97a8; font-size: 13px; line-height: 1.4; }
+  .ok { color: #7fd69a; } .bad { color: #ff8a8a; } .warn { color: #f2c46d; }
+  .links { display: flex; gap: 18px; font-size: 14px; margin: 4px 0 0; }
+  button { padding: 11px 14px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 10px; color: #fff; background: #2d3340; cursor: pointer; }
+  button.go { background: #1f7a3d; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #7fb0ff; outline-offset: 2px; }
+  input { width: 100%; min-width: 0; padding: 13px; font-size: 16px; border-radius: 10px; border: 1px solid #333a47; background: #1d2128; color: #fff; }
+  #msg { position: sticky; top: 0; z-index: 2; background: #14161a; padding: 10px 0; min-height: 42px; font-size: 15px; }
+  .sec { border-top: 1px solid #2a2f3a; margin-top: 26px; padding-top: 16px; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .head button { font-size: 13px; padding: 9px 12px; flex: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 14px; }
+  .t { background: #1a1d23; border: 2px solid #2a2f3a; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .t.on { border-color: #7fd69a; }
+  .shot { aspect-ratio: 600 / 1024; background: #0d0f12; display: flex; align-items: center; justify-content: center; text-align: center; color: #5f6878; font-size: 13px; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .info b { font-size: 15px; }
+  .info .desc { flex: 1; }
+  .acts { display: flex; gap: 8px; margin-top: 4px; }
+  .acts button { flex: 1; padding: 10px 6px; font-size: 14px; }
+  form { display: flex; gap: 10px; margin: 10px 0 8px; max-width: 620px; }
+</style>
+</head>
+<body>
+  <h1>Themes</h1>
+  <div class="links"><a href="/">&larr; Door sign control</a><a href="/config">Settings</a></div>
+  <div id="msg" role="status"></div>
+
+  <div class="head"><h2>On the sign</h2></div>
+  <div class="grid" id="mine"></div>
+  <div id="repos"></div>
+
+  <div class="sec">
+    <h2>Add a theme repository</h2>
+    <form id="add"><input id="repo" aria-label="GitHub repository" placeholder="owner/repository or a github.com link" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"><button class="go">Add</button></form>
+    <div class="dim">Any public GitHub repository with a door sign theme pack in it works. Themes can only change how the sign looks: they can't run code, and the sign checks every file before using it.</div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let data = null, busy = false;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" },
+                                body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  return r.json();
+}
+function say(text, cls) { $("msg").textContent = text || ""; $("msg").className = cls || ""; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+
+async function act(doing, path, body, done) {
+  if (busy) return;
+  busy = true; draw(); say(doing);
+  try {
+    const r = await api("/api/themes/" + path, body);
+    if (r.error) say(r.error, "bad"); else { data = r; say(done, "ok"); }
+  } catch (e) { say("Can't reach the sign", "bad"); }
+  busy = false; draw();
+}
+
+function card(t, buttons) {
+  const c = el("div", "t" + (t.on ? " on" : "")), shot = el("div", "shot"), info = el("div", "info"), acts = el("div", "acts");
+  if (t.img) {
+    const i = el("img"); i.src = t.img; i.alt = "Preview of " + t.name; i.loading = "lazy";
+    i.onerror = () => { shot.textContent = "No preview"; }; shot.append(i);
+  } else shot.textContent = t.noimg || "No preview";
+  info.append(el("b", "", t.name));
+  if (t.description) info.append(el("div", "dim desc", t.description));
+  if (t.author || t.version) info.append(el("div", "dim", [t.author, t.version && "v" + t.version].filter(Boolean).join(" \u00b7 ")));
+  buttons.forEach(([label, fn, cls]) => { const b = el("button", cls || "", label); b.disabled = busy || !fn; if (fn) b.onclick = fn; acts.append(b); });
+  info.append(acts); c.append(shot, info);
+  return c;
+}
+const apply = (key, name) => act("Switching\u2026", "apply", { key }, name + " is on the sign now.");
+
+function draw() {
+  if (!data) return;
+  const mine = $("mine"); mine.textContent = "";
+  const on = k => data.active.toLowerCase() === k.toLowerCase();
+  mine.append(card({ name: "Built-in", description: "The original look.", on: !data.active, noimg: "The original look" },
+    [data.active ? ["Use", () => apply("", "The built-in look"), "go"] : ["In use", null]]));
+  data.installed.forEach(t => mine.append(card(Object.assign({}, t, { on: on(t.key), img: t.preview ? "/api/themes/preview?key=" + encodeURIComponent(t.key) + "&v=" + encodeURIComponent(t.version) : "" }), [
+    on(t.key) ? ["In use", null] : ["Use", () => apply(t.key, t.name), "go"],
+    ["Remove", () => { if (confirm("Remove " + t.name + " from the sign?")) act("Removing\u2026", "remove", { key: t.key }, t.name + " removed."); }]])));
+
+  const box = $("repos"); box.textContent = "";
+  data.repos.forEach(r => {
+    const s = el("div", "sec"), h = el("div", "head"), l = el("div"), g = el("div", "grid"), a = el("a", "dim", r.slug);
+    a.href = "https://github.com/" + r.slug; a.target = "_blank"; a.rel = "noopener noreferrer";
+    l.append(el("h2", "", r.name), a);
+    const rm = el("button", "", "Remove repo"); rm.disabled = busy;
+    rm.onclick = () => { if (confirm("Remove " + r.slug + "? Themes you already installed stay on the sign.")) act("Removing\u2026", "repo/remove", { repo: r.slug }, "Repository removed."); };
+    h.append(l, rm); s.append(h);
+    if (r.error) s.append(el("div", "bad", r.error));
+    else if (!r.loaded) s.append(el("div", "dim", "Loading\u2026"));
+    else if (!r.themes.length) s.append(el("div", "dim", "No themes in this repository."));
+    r.themes.forEach(t => g.append(card(Object.assign({}, t, { img: t.previewUrl, on: false }), [
+      t.update ? ["Update", () => act("Updating " + t.name + "\u2026", "install", { key: t.key }, t.name + " updated."), "go"]
+        : t.installed ? ["Installed", null]
+        : ["Install", () => act("Downloading " + t.name + "\u2026", "install", { key: t.key }, t.name + " installed. Tap Use to put it on the sign."), "go"]])));
+    s.append(g); box.append(s);
+  });
+}
+
+$("add").addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = $("repo").value.trim(); if (!v) return;
+  const before = data ? data.repos.length : 0;
+  await act("Checking the repository\u2026", "repo/add", { repo: v }, "Repository added.");
+  if (data && data.repos.length > before) $("repo").value = "";
+});
+
+(async () => {
+  try { data = await api("/api/themes"); draw(); } catch (e) { say("Can't reach the sign", "bad"); return; }
+  if (data.repos.length) act("Checking for themes\u2026", "refresh", {}, "");
+})();
+</script>
+</body>
+</html>

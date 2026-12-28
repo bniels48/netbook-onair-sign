@@ -58,23 +58,15 @@
 </head>
 <body>
   <h1>Settings</h1>
-  <div class="dim"><a href="/">&larr; Door sign control</a></div>
+  <div class="dim"><a href="/">&larr; Door sign control</a> &nbsp; <a href="/themes">Themes</a></div>
   <nav><a href="#streamers">Streamers</a><a href="#weather">Weather</a><a href="#screen">Screen</a><a href="#network">Network</a></nav>
 
 <div id="grid">
   <div class="sec" id="streamers">
-    <h2>Streamers &amp; video</h2>
+    <h2>Streamers</h2>
+    <div class="dim">The sign goes On Air when OBS starts streaming, or when the TikTok account is live. Fill in either one, or both.</div>
     <div id="list"></div>
     <button class="alt small" onclick="addStreamer()">+ Add streamer</button>
-    <label>Max video quality</label>
-    <select id="q">
-      <option value="0">No video (banner only)</option>
-      <option value="160">160p (lightest)</option>
-      <option value="360">360p</option>
-      <option value="480">480p</option>
-      <option value="720">720p</option>
-    </select>
-    <div class="row"><input type="checkbox" id="m" checked><span>Mute the stream</span></div>
     <button class="go" style="margin-top:16px" onclick="saveCfg()">Save settings</button>
     <div class="cmsg"></div>
   </div>
@@ -85,13 +77,15 @@
     <div class="row"><input type="checkbox" id="wxon"><span>Show the weather</span></div>
     <div class="row"><input type="checkbox" id="wxanim" checked><span>Animated background (clouds, rain, snow, stars; changes gently every few seconds)</span></div>
     <div class="row"><input type="checkbox" id="wxhourly" checked><span>Show the next few hours</span></div>
-    <div class="row"><span>Compass heading you face when looking at the sign</span><input type="number" id="wxface" min="0" max="359" step="1" style="width:5em" value="219"><span class="dim">° (219 = SW). The wind arrow is drawn relative to this.</span></div>
     <div class="row"><input type="checkbox" id="wxsun" checked><span>Show sunrise, sunset and daylight length</span></div>
     <div class="row"><input type="checkbox" id="wxmoon" checked><span>Show the moon phase</span></div>
     <div class="row"><input type="checkbox" id="wxaur" checked><span>Show the northern lights forecast</span></div>
     <div class="dim" style="margin:2px 0 6px">Northern lights come from NOAA's Kp index, judged for your ZIP code: green means it should be visible (clouds aside), yellow means faint and low in the north, red means not visible.</div>
     <label>Temperature units</label>
     <select id="wxunits"><option value="F">Fahrenheit (&deg;F, mph)</option><option value="C">Celsius (&deg;C, km/h)</option></select>
+    <label for="wxface">Direction you face when looking at the sign (0 to 359&deg;)</label>
+    <input type="number" id="wxface" min="0" max="359" step="1" value="219" inputmode="numeric">
+    <div class="dim">0 is north, 90 east, 180 south, 270 west. The wind arrow is drawn to match the room.</div>
     <label>ZIP code (US)</label>
     <input id="wxzip" inputmode="numeric" maxlength="5" placeholder="55802" autocomplete="off">
     <div id="zipinfo"></div>
@@ -289,6 +283,7 @@ async function ethRevert() {
 }
 
 async function refresh() {
+  if (document.hidden) { setTimeout(refresh, 4000); return; }      // a forgotten tab shouldn't keep the netbook busy
   try { render(await api("/net/status")); } catch (e) { $("eth").textContent = "Can't reach the sign"; }
   setTimeout(refresh, (busy || ethPending) ? 1500 : 4000);
 }
@@ -346,7 +341,7 @@ async function forget() {
 refresh();
 
 /* ================= settings (streamers, weather, screen) ================= */
-let cfg = { streamers: [], maxHeight: 360, muted: true, sleepIdle: true,
+let cfg = { streamers: [], sleepIdle: true,
             weather: { enabled: false, zip: "", windows: [] } };
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -356,7 +351,13 @@ function field(card, label, key, i, placeholder, type) {
   inp.type = type || "text"; inp.placeholder = placeholder || "";
   inp.value = cfg.streamers[i][key] || "";
   inp.autocapitalize = "off"; inp.autocomplete = "off";
-  inp.addEventListener("input", () => { cfg.streamers[i][key] = inp.value; });
+  inp.addEventListener("input", () => {
+    cfg.streamers[i][key] = inp.value;
+    if (key === "obs" && cfg.streamers[i].hasPassword) {      // a saved password only ever goes to the address it was saved for
+      cfg.streamers[i].hasPassword = false;
+      card.querySelector("input[type=password]").placeholder = "new address: type the password again";
+    }
+  });
   card.append(l, inp);
 }
 
@@ -368,9 +369,8 @@ function renderStreamers() {
     card.append(h);
     field(card, "Name (for your reference)", "name", i, "Streamer " + (i + 1));
     field(card, "OBS address (IP:port)", "obs", i, "192.168.1.50:4455");
-    field(card, "OBS WebSocket password", "password", i, "", "password");
-    field(card, "Twitch channel", "twitch", i, "channelname");
-    field(card, "TikTok username (optional, shows On Air without video)", "tiktok", i, "username");
+    field(card, "OBS WebSocket password", "password", i, s.hasPassword ? "saved (leave blank to keep it)" : "", "password");
+    field(card, "TikTok username", "tiktok", i, "username");
     const rm = document.createElement("button");
     rm.className = "alt small"; rm.textContent = "Remove";
     rm.onclick = () => { cfg.streamers.splice(i, 1); renderStreamers(); };
@@ -378,7 +378,7 @@ function renderStreamers() {
     box.append(card);
   });
 }
-function addStreamer() { cfg.streamers.push({ name: "", obs: "", password: "", twitch: "", tiktok: "" }); renderStreamers(); }
+function addStreamer() { cfg.streamers.push({ name: "", obs: "", password: "", tiktok: "" }); renderStreamers(); }
 
 function renderWins() {
   const box = $("wins"); box.textContent = "";
@@ -436,8 +436,6 @@ function checkZip() {
 
 function renderCfg() {
   renderStreamers();
-  $("q").value = String(cfg.maxHeight === 0 ? 0 : (cfg.maxHeight || 360));
-  $("m").checked = cfg.muted !== false;
   $("sl").checked = cfg.sleepIdle !== false;
   $("wxon").checked = !!cfg.weather.enabled;
   $("wxzip").value = cfg.weather.zip || "";
@@ -494,8 +492,6 @@ async function saveCfg() {
   setCMsg("Saving\u2026");
   try {
     const c = await api("/api/config", {
-      maxHeight: parseInt($("q").value, 10),
-      muted: $("m").checked,
       sleepIdle: $("sl").checked,
       streamers: cfg.streamers,
       nightshift: { enabled: $("nson").checked, kelvin: parseInt($("nsk").value, 10) },

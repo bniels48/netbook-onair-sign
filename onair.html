@@ -9,25 +9,41 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: #000; color: #fff; font-family: system-ui, "Segoe UI", Arial, sans-serif; cursor: none; overflow: hidden; }
   #frame { height: 100%; display: flex; flex-direction: column; border: 56px solid var(--idle); transition: border-color .4s; }
-  body.live #frame { border-color: var(--red); animation: pulse 2s ease-in-out infinite; }
-  @keyframes pulse { 0%,100% { border-color: var(--red); } 50% { border-color: #7a0a17; } }
-  #banner, #footer { text-align: center; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; background: var(--red); display: none; }
-  #banner { font-size: clamp(28px, 7vh, 64px); padding: .15em 0; }
+  body.live #frame { border-color: var(--red); animation: pulse 2s infinite; }
+  /* steps, not a smooth fade: a smooth one repaints the whole border 60 times a second, which is hard on a CPU this small */
+  @keyframes pulse { 0%,100% { border-color: var(--red); animation-timing-function: steps(6); } 50% { border-color: var(--red-dim, #7a0a17); animation-timing-function: steps(6); } }
+  #footer { text-align: center; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; background: var(--red); display: none; }
   #footer { font-size: clamp(22px, 5.5vh, 48px); padding: .12em 0; }
-  body.live #banner, body.live #footer { display: block; }
+  body.live #footer { display: block; }
   #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; position: relative; }
-  #player { display: none; width: 100%; height: 100%; }
-  #player iframe { border: 0; width: 100%; height: 100%; }
-  body.live #player { display: block; }
   #idle { text-align: center; color: #6b7280; }
   #idle h1 { font-size: clamp(28px, 8vh, 72px); font-weight: 300; }
   #idle p { margin-top: .6em; font-size: 14px; opacity: .6; }
   body.live #idle { display: none; }
   #bigmsg { display: none; text-align: center; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; font-size: clamp(36px, 13vh, 130px); width: 100%; padding: 0 10px; line-height: 1.05; overflow-wrap: normal; word-break: normal; }
-  body.showbig #bigmsg { display: block; }
-  body.showbig #player { display: none; }
-  body.manual.nostream #banner { display: none; }
+  body.live #bigmsg { display: block; }
+  body.live:not(.manual) #bigmsg { font-size: 25vh; line-height: 1; }   /* shrinks to fit: two giant lines */
 
+  /* ---------- icon colors: themes change the variables, or pick a style in theme.json ("flat", "glossy", "line") ---------- */
+  :root { --ic-sun: #FFC93C; --ic-moon: #F4EFD0; --ic-cloud: #EEF3FA; --ic-wet: #DCE5F0; --ic-dark: #B7C1D3; --ic-rain: #5CB8FF; --ic-snow: #fff;
+          --ic-bolt: #FFD23F; --ic-hot: #FF6B6B; --ic-gust: #9FD8FF; --ic-ink: #EEF3FA; --ic-fair: #FFC93C; --ic-moonbase: #2a3050; }
+  body.icons-glossy { --ic-sun: url(#gl-sun); --ic-moon: url(#gl-moon); --ic-cloud: url(#gl-cloud); --ic-wet: url(#gl-cloud); --ic-dark: url(#gl-dark); --ic-fog: #B9C8DA; }
+  /* only inherited variables reach inside <use>, so shapes read everything (outline included) from them */
+  .ic-sun, .ic-moon, .ic-star, .ic-cloud, .ic-bolt { stroke: var(--ic-edge, none); stroke-width: var(--ic-edge-w, 1.5); stroke-linejoin: round; }
+  .ic-star { stroke: none; }
+  .ic-sun { fill: var(--ic-sun); } .ic-rays { fill: none; stroke: var(--ic-ray, var(--ic-sun)); }
+  .ic-moon, .ic-star { fill: var(--ic-moon); } .ic-moonbase { fill: var(--ic-moonbase); stroke: var(--ic-moonedge, rgba(255,255,255,.35)); stroke-width: 1.5; }
+  .ic-cloud { fill: var(--ic-cloud); } .ic-wet { fill: var(--ic-wet); } .ic-dark { fill: var(--ic-dark); }
+  .ic-rain { stroke: var(--ic-rain); } .ic-snow { fill: var(--ic-snow); } .ic-bolt { fill: var(--ic-bolt); } .ic-fog { stroke: var(--ic-fog, var(--ic-wet)); }
+  .ic-ink { fill: rgba(255,255,255,.10); fill: color-mix(in srgb, var(--ic-ink) 12%, transparent); stroke: var(--ic-ink); stroke-width: 4; stroke-linejoin: round; }
+  .ic-inkline { fill: none; stroke: var(--ic-ink); stroke-width: 3.5; stroke-linecap: round; }
+  .ic-hot { fill: var(--ic-hot); } .ic-hotline { stroke: var(--ic-hot); stroke-width: 5; stroke-linecap: round; }
+  .ic-gust { fill: none; stroke: var(--ic-gust); stroke-width: 5; stroke-linecap: round; }
+  .ic-fair { fill: var(--ic-fair); } .ic-foul { fill: var(--ic-ink); }
+  .needle { stroke: var(--ic-hot); stroke-width: 4.5; stroke-linecap: round; } .hub { fill: var(--ic-hot); }
+  body.icons-line { --ic-sun: var(--ic-knock, transparent); --ic-cloud: var(--ic-knock, transparent); --ic-wet: var(--ic-knock, transparent); --ic-dark: var(--ic-knock, transparent);
+          --ic-bolt: var(--ic-knock, transparent); --ic-moon: currentColor; --ic-edge: currentColor; --ic-edge-w: 3.4; --ic-ray: currentColor; --ic-fog: currentColor; --ic-rain: currentColor;
+          --ic-snow: currentColor; --ic-hot: currentColor; --ic-gust: currentColor; --ic-ink: currentColor; --ic-fair: currentColor; --ic-moonbase: transparent; --ic-moonedge: currentColor; }
   /* ---------- weather screen ---------- */
   #wx { display: none; position: fixed; inset: 0; z-index: 5; flex-direction: column; justify-content: space-between;
         padding: 1.6vh 4vw 3vh; gap: .9vh; color: #fff; --wx1: #2f6fb5; --wx2: #8cc4f0; background: linear-gradient(var(--wx1), var(--wx2)); }
@@ -45,22 +61,28 @@
   #wx > *:not(#wxBg) { position: relative; z-index: 1; }
   #wxHead { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: .9vh 3vw 1vh; display: flex; flex-direction: column; gap: .5vh; }
   #wxTop { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.2vh; font-weight: 600; white-space: nowrap; gap: 2vw; padding: 0 1vw; text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 0 10px rgba(0,0,0,.35); }
-  #wxPlace { font-size: 2.7vh; font-weight: 800; letter-spacing: .02em; }
+  #wxPlace { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 2.7vh; font-weight: 800; letter-spacing: .02em; }
   #wxHero { display: flex; align-items: center; justify-content: flex-start; gap: 2vw; }
   #wxIcon { width: 9.5vh; height: 9.5vh; flex: none; }
   #wxTemp { font-size: 9.5vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
   #wxTemp .u { font-size: 5vh; font-weight: 300; opacity: .65; vertical-align: top; margin-left: .6vw; position: relative; top: 1.2vh; }
+  #wxHero.long #wxTemp { zoom: .8; } #wxHero.long #wxIcon { zoom: .84; }   /* -28 or 101: leave room for the lines on the right */
   #wxCond { text-align: center; font-size: 3.4vh; font-weight: 700; }
-  .baro.rising { color: #a8f0b8; } .baro.falling { color: #ffd88a; }
+  .baro.rising { color: var(--up, #a8f0b8); } .baro.falling { color: var(--down, #ffd88a); }
   #wxFeels { flex: 1; min-width: 0; text-align: left; font-size: 2.6vh; font-weight: 400; line-height: 1.3; padding-left: 2.5vw; border-left: 2px solid rgba(255,255,255,.25); white-space: nowrap; }
   #wxFeels div { overflow: visible; }
   #wxFeels b { font-weight: 800; }
   #wxFeels .sm { font-size: .5em; font-weight: 400; opacity: .95; }
-  #wxFeels .wdir { width: .85em; height: .85em; vertical-align: -.12em; margin-left: .15em; }
-  #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 3.8vh; font-weight: 700; }
+  #wxFeels div { display: flex; align-items: center; }
+  #wxFeels .st-i { width: 1.2em; height: 1.2em; flex: none; margin-right: .32em; }
+  #wxFeels .arr { width: .78em; height: .78em; flex: none; margin-left: .2em; }
+  #wxFeels .sm { margin-left: .75em; }
+  #wxHL { display: flex; justify-content: center; align-items: baseline; gap: 8vw; font-size: 3.8vh; font-weight: 700; }
+  #wxHL i { font-size: 2.2vh; font-style: normal; opacity: .85; }
+  #wxHL i:empty { display: none; }
   #wxHL b { font-size: 2.2vh; font-weight: 700; opacity: .85; margin-right: .6vw; letter-spacing: .08em; }
   #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.1vh 4vw 1.3vh; text-align: center; }
-  #wxSumText { font-size: 2.5vh; font-weight: 600; line-height: 1.18; }
+  #wxSumText { font-size: 3.1vh; font-weight: 600; line-height: 1.18; }
   #wxGear { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .6vh 1.2vw; margin-top: .7vh; }
   #wxGear:empty { display: none; }
   .gear { display: flex; align-items: center; background: rgba(255,255,255,.16); border-radius: 2vh; padding: .3vh 1.4vw .3vh 1vw; }
@@ -71,7 +93,7 @@
   .hr .hn { font-size: 1.7vh; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; opacity: .85; white-space: nowrap; }
   .hr svg { width: 3.8vh; height: 3.8vh; margin: 0; }
   .hr .ht { font-size: 2.2vh; font-weight: 700; }
-  .hr .hp { font-size: 1.5vh; color: #9fd8ff; height: 1.8vh; }
+  .hr .hp { font-size: 1.5vh; color: var(--pop, #9fd8ff); height: 1.8vh; line-height: 1.8vh; }
   #wxDays { display: flex; justify-content: space-between; background: rgba(0,0,0,.18); border-radius: 2.2vh; padding: .9vh .6vw; }
   .day { flex: 1; text-align: center; }
   .day .dn { font-size: 2vh; font-weight: 800; white-space: nowrap; line-height: 1.1; }
@@ -79,7 +101,7 @@
   .day svg { width: 3.9vh; height: 3.9vh; margin: 0; }
   .day .dh { font-size: 2.4vh; font-weight: 700; }
   .day .dl { font-size: 2.1vh; opacity: .65; }
-  .day .dp { font-size: 1.6vh; color: #9fd8ff; height: 1.9vh; margin-top: .1vh; }
+  .day .dp { font-size: 1.6vh; color: var(--pop, #9fd8ff); height: 1.9vh; line-height: 1.9vh; margin-top: .1vh; }
   /* ---------- moon + northern lights ---------- */
   #wx { --aur-r: #ff7b7b; --aur-y: #ffd23f; --aur-g: #5df08a; }
   #wxSky { display: flex; flex-wrap: wrap; gap: 1.2vh 2.5vw; }
@@ -101,6 +123,7 @@
   .lv-red { color: var(--aur-r); } .lv-yellow { color: var(--aur-y); } .lv-green { color: var(--aur-g); }
   .gone { opacity: .55; }
 </style>
+<link id="themeCss" rel="stylesheet" href="/theme/theme.css">
 </head>
 <body>
 <div id="wx">
@@ -109,7 +132,7 @@
   <div id="wxHead">
     <div id="wxCond"></div>
     <div id="wxHero"><svg id="wxIcon"><use href="#i-clear-day"/></svg><div id="wxTemp"></div><div id="wxFeels"></div></div>
-    <div id="wxHL"><span><b>HIGH</b><span id="wxHi"></span></span><span><b>LOW</b><span id="wxLo"></span></span></div>
+    <div id="wxHL"><i id="wxWhen"></i><span><b>HIGH</b><span id="wxHi"></span></span><span><b>LOW</b><span id="wxLo"></span></span></div>
   </div>
   <div id="wxSum"><div id="wxSumText"></div><div id="wxGear"></div></div>
   <div id="wxSky"></div>
@@ -118,19 +141,29 @@
 </div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <linearGradient id="gl-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3A6"/><stop offset=".5" stop-color="#FFC928"/><stop offset="1" stop-color="#F58A07"/></linearGradient>
+    <linearGradient id="gl-cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#E9F1FA"/><stop offset="1" stop-color="#A9BED6"/></linearGradient>
+    <linearGradient id="gl-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D3E0"/><stop offset="1" stop-color="#6F8199"/></linearGradient>
+    <linearGradient id="gl-moon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFF2"/><stop offset="1" stop-color="#D3C27C"/></linearGradient>
     <path id="cloudp" d="M18 48h27a11 11 0 0 0 2-21.8A15 15 0 0 0 18.5 29 10 10 0 0 0 18 48z"/>
     <path id="rays" d="M32 6v7M32 51v7M6 32h7M51 32h7M13.6 13.6l5 5M45.4 45.4l5 5M50.4 13.6l-5 5M18.6 45.4l-5 5"/>
   </defs>
-  <symbol id="i-clear-day" viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#FFC93C"/><use href="#rays" fill="none" stroke="#FFC93C" stroke-width="4" stroke-linecap="round"/></symbol>
-  <symbol id="i-clear-night" viewBox="0 0 64 64"><path d="M38 8a24 24 0 1 0 18 40A20 20 0 0 1 38 8z" fill="#F4EFD0"/><circle cx="50" cy="14" r="2" fill="#F4EFD0"/><circle cx="56" cy="26" r="1.5" fill="#F4EFD0"/></symbol>
-  <symbol id="i-partly-day" viewBox="0 0 64 64"><g transform="translate(-4 -6) scale(.62)"><circle cx="32" cy="32" r="12" fill="#FFC93C"/><use href="#rays" fill="none" stroke="#FFC93C" stroke-width="5" stroke-linecap="round"/></g><use href="#cloudp" fill="#EEF3FA" transform="translate(6 4)"/></symbol>
-  <symbol id="i-partly-night" viewBox="0 0 64 64"><path d="M26 6a15 15 0 1 0 12 25A12.5 12.5 0 0 1 26 6z" fill="#F4EFD0"/><use href="#cloudp" fill="#EEF3FA" transform="translate(6 4)"/></symbol>
-  <symbol id="i-cloud" viewBox="0 0 64 64"><use href="#cloudp" fill="#EEF3FA" transform="translate(1 -2)"/></symbol>
-  <symbol id="i-rain" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M22 46l-3 9M32 46l-3 9M42 46l-3 9" stroke="#5CB8FF" stroke-width="4" stroke-linecap="round"/></symbol>
-  <symbol id="i-snow" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><g fill="#fff"><circle cx="22" cy="50" r="3"/><circle cx="32" cy="57" r="3"/><circle cx="42" cy="50" r="3"/></g></symbol>
-  <symbol id="i-sleet" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M23 46l-3 9M41 46l-3 9" stroke="#5CB8FF" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="53" r="3" fill="#fff"/></symbol>
-  <symbol id="i-storm" viewBox="0 0 64 64"><use href="#cloudp" fill="#B7C1D3" transform="translate(1 -8)"/><path d="M35 40l-9 13h7l-3 10 12-15h-7z" fill="#FFD23F"/></symbol>
-  <symbol id="i-fog" viewBox="0 0 64 64"><use href="#cloudp" fill="#DCE5F0" transform="translate(1 -8)"/><path d="M12 48h40M18 55h34M12 62h28" stroke="#DCE5F0" stroke-width="3.5" stroke-linecap="round" opacity=".85"/></symbol>
+  <symbol id="i-clear-day" viewBox="0 0 64 64"><circle class="ic-sun" cx="32" cy="32" r="12"/><use href="#rays" class="ic-rays" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="i-clear-night" viewBox="0 0 64 64"><path d="M38 8a24 24 0 1 0 18 40A20 20 0 0 1 38 8z" class="ic-moon"/><circle cx="50" cy="14" r="2" class="ic-star"/><circle cx="56" cy="26" r="1.5" class="ic-star"/></symbol>
+  <symbol id="i-partly-day" viewBox="0 0 64 64"><g transform="translate(-4 -6) scale(.62)"><circle class="ic-sun" cx="32" cy="32" r="12"/><use href="#rays" class="ic-rays" stroke-width="5" stroke-linecap="round"/></g><use href="#cloudp" class="ic-cloud" transform="translate(6 4)"/></symbol>
+  <symbol id="i-partly-night" viewBox="0 0 64 64"><path d="M26 6a15 15 0 1 0 12 25A12.5 12.5 0 0 1 26 6z" class="ic-moon"/><use href="#cloudp" class="ic-cloud" transform="translate(6 4)"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud" transform="translate(1 -2)"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud ic-wet" transform="translate(1 -8)"/><path d="M22 46l-3 9M32 46l-3 9M42 46l-3 9" class="ic-rain" stroke-width="4" stroke-linecap="round"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud ic-wet" transform="translate(1 -8)"/><g class="ic-snow"><circle cx="22" cy="50" r="3"/><circle cx="32" cy="57" r="3"/><circle cx="42" cy="50" r="3"/></g></symbol>
+  <symbol id="i-sleet" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud ic-wet" transform="translate(1 -8)"/><path d="M23 46l-3 9M41 46l-3 9" class="ic-rain" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="53" r="3" class="ic-snow"/></symbol>
+  <symbol id="i-storm" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud ic-dark" transform="translate(1 -8)"/><path d="M35 40l-9 13h7l-3 10 12-15h-7z" class="ic-bolt"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 64 64"><use href="#cloudp" class="ic-cloud ic-wet" transform="translate(1 -8)"/><path d="M12 48h40M18 55h34M12 62h28" class="ic-fog" stroke-width="3.5" stroke-linecap="round" opacity=".85"/></symbol>
+
+    <!-- little icons for the feels-like / wind / pressure lines -->
+  <symbol id="s-thermo" viewBox="0 0 64 64"><path class="ic-ink" d="M38 35.500V13a8 8 0 0 0-16 0v22.500a14.500 14.500 0 1 0 16 0z"/><path class="ic-hotline" d="M30 45V24"/><circle class="ic-hot" cx="30" cy="46.500" r="7.500"/><path class="ic-inkline" d="M46 14h7M46 23h5M46 32h7"/></symbol>
+  <symbol id="s-wind" viewBox="0 0 64 64"><path class="ic-gust" d="M5 24h33a8.500 8.500 0 1 0-8.500-8.500M5 36h46a8 8 0 1 1-8 8M5 48h22a6.500 6.500 0 1 1-6.500 6.500"/></symbol>
+  <symbol id="s-gauge" viewBox="0 0 64 64"><path class="ic-ink" d="M13.500 54.500a26.500 26.500 0 1 1 37 0z"/><path class="ic-inkline" d="M32 14.500v4M17.600 21.100l2.800 2.800M46.400 21.100l-2.800 2.800"/><path class="ic-fair" d="M50.500 39.500a4.500 4.500 0 1 0-9 0 4.500 4.500 0 0 0 9 0z"/><path class="ic-foul" d="M15 44h7.800a3 3 0 0 0 .4-6 4.300 4.300 0 0 0-8.200-.4A3.300 3.300 0 0 0 15 44z"/></symbol>
+  <symbol id="s-arrow" viewBox="-12 -12 24 24"><path d="M0-10.500L7.500 1.500H2.700V10H-2.700V1.500H-7.500Z" fill="currentColor"/></symbol>
 
   <symbol id="g-umbrella" viewBox="0 0 48 48"><path d="M3 25C3 13 12 5 24 5s21 8 21 20c-3-3-6-3-7.5 0-1.5-3-5.5-3-7 0-1.5-3-5.5-3-6.5 0-1-3-5-3-6.5 0-1.5-3-5.500-3-7 0-1.5-3-4.500-3-8 0z" fill="#FF6B6B"/><path d="M24 5V2M24 25v14a4.500 4.500 0 0 1-9 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></symbol>
   <symbol id="g-coat" viewBox="0 0 48 48"><path d="M17 6L8 11 2 32l7 2 3-9v18h24V25l3 9 7-2-6-21-9-5-7 8z" fill="#FFB84D"/><path d="M24 14v29" stroke="#B7791F" stroke-width="2.500"/><path d="M17 6l7 8 7-8" fill="none" stroke="#B7791F" stroke-width="2.500" stroke-linejoin="round"/></symbol>
@@ -139,22 +172,19 @@
   <symbol id="g-check" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" fill="none" stroke="#7FE0A0" stroke-width="4"/><path d="M14 25l7 7 14-15" fill="none" stroke="#7FE0A0" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <div id="frame">
-  <div id="banner">&#9679; On Air</div>
   <div id="stage">
     <div id="idle"><h1>Come on in</h1><p id="status">connecting…</p></div>
-    <div id="player"></div>
     <div id="bigmsg"></div>
   </div>
   <div id="footer">Do Not Disturb</div>
 </div>
 
-<script src="https://player.twitch.tv/js/embed/v1.js"></script>
 <script>
-// Settings (streamers, quality, mute) are edited from the phone control page and saved on the netbook.
-const CONFIG = { maxHeight: 360, muted: true, reloadAfterMs: 20000, streamers: [] };
+// Settings are edited from the phone control page and saved on the netbook.
+const CONFIG = { streamers: [] };
 
 const statusEl = document.getElementById("status");
-let shown = null, reloadTimer = null, manual = null, cfgRev = null; let uiRev = null, tiktokLive = {};
+let manual = null, cfgRev = null; let uiRev = null, tiktokLive = {};
 
 async function sha256b64(str) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
@@ -181,14 +211,36 @@ function fit(el, maxPx, minPx, maxH, pad) {
   }
   el.style.fontSize = minPx + "px";
 }
+// Same, starting from whatever size the stylesheet (or the theme) asks for.
+function fitCss(el, maxH, pad) {
+  el.style.fontSize = "";
+  fit(el, parseFloat(getComputedStyle(el).fontSize) || 16, 11, maxH, pad || 0);
+}
 function fitAll() {
   const vh = window.innerHeight / 100;
-  const stage = document.getElementById("stage");
-  fit(document.getElementById("banner"), Math.min(64, Math.max(28, 7 * vh)), 12, 14 * vh, 0);
-  fit(document.getElementById("footer"), Math.min(48, Math.max(22, 5.5 * vh)), 12, 14 * vh, 0);
-  fit(document.getElementById("bigmsg"), Math.min(130, Math.max(36, 13 * vh)), 14, stage.clientHeight, 10);
+  fitCss(document.getElementById("footer"), 14 * vh);
+  fitCss(document.getElementById("bigmsg"), document.getElementById("stage").clientHeight, 10);
 }
-window.addEventListener("resize", fitAll);
+window.addEventListener("resize", () => { drawn = ""; render(); });
+
+// ---------- themes ----------
+// The active theme is one stylesheet plus two switches. Changing it swaps the stylesheet in place, without a reload.
+let themeOpts = { wallpaper: true, icons: "flat" }, themeRev = null, drawn = "";
+function useTheme(t) {
+  if (!t || t.rev === themeRev) return;
+  const first = themeRev === null; themeRev = t.rev;
+  const done = () => {
+    themeOpts = t;
+    ["flat", "glossy", "line"].forEach(k => document.body.classList.toggle("icons-" + k, t.icons === k));
+    drawn = ""; render();
+    if (document.fonts) document.fonts.ready.then(() => { drawn = ""; render(); });   // measure again once the theme's font is in
+  };
+  if (first) return done();              // the page was loaded with the right stylesheet already
+  const old = document.getElementById("themeCss"), l = document.createElement("link");
+  l.id = "themeCss"; l.rel = "stylesheet"; l.href = "/theme/theme.css?v=" + t.rev;
+  l.onload = l.onerror = () => { old.remove(); done(); };
+  old.after(l);
+}
 
 // ---------- weather screen ----------
 let wx = null, wxAt = 0, weatherNow = false;
@@ -210,6 +262,9 @@ function theme(v) {
 }
 function renderWeather() {
   const v = wx; if (!v || !v.ok) return;
+  const stamp = [wxAt, themeRev, innerWidth, innerHeight].join();
+  if (stamp === drawn) return;                                 // nothing new to draw
+  drawn = stamp;
   const el = document.getElementById("wx");
   el.className = theme(v);
   const $ = id => document.getElementById(id);
@@ -217,37 +272,33 @@ function renderWeather() {
   $("wxIcon").firstChild.setAttribute("href", "#" + iconId(v.current.kind, v.current.isDay));
   $("wxTemp").textContent = v.current.temp + "\u00B0";
   const u = document.createElement("span"); u.className = "u"; u.textContent = v.units.temp; $("wxTemp").append(u);
+  $("wxHero").classList.toggle("long", String(v.current.temp).length > 2);
   $("wxCond").textContent = v.current.name;
+  fitCss($("wxCond"), 1e6);
   const fl = $("wxFeels"); fl.textContent = "";
-  const row = () => { const d = document.createElement("div"); fl.append(d); return d; };
-  const big = (d, t) => { const e = document.createElement("b"); e.textContent = t; d.append(e); return e; };
-  const sm = (d, t) => { const e = document.createElement("span"); e.className = "sm"; e.textContent = t; d.append(e); return e; };
-  let r = row(); big(r, v.current.feels + "\u00B0"); sm(r, " feels like");
-  r = row(); big(r, String(v.current.wind)); sm(r, " " + v.units.wind + " wind");
-  const wd = v.current.windDir;
-  if (wd !== null && wd !== undefined) {
-    const card = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wd / 45) % 8];
-    sm(r, " " + card + " ");
-    // arrow = where the wind is blowing TO, drawn relative to the way you face the sign (up = away from you, into the wall)
-    const ang = ((wd + 180 - (v.facing === undefined ? 219 : v.facing)) % 360 + 360) % 360;
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg"); svg.setAttribute("class", "wdir"); svg.setAttribute("viewBox", "-12 -12 24 24");
-    const g = document.createElementNS(ns, "g"); g.setAttribute("transform", "rotate(" + ang + ")");
-    const p = document.createElementNS(ns, "path"); p.setAttribute("d", "M0 -10 L7 2 H2.6 V10 H-2.6 V2 H-7 Z"); p.setAttribute("fill", "currentColor");
-    g.append(p); svg.append(g); r.append(svg);
-    r.title = "wind from " + wd + "\u00B0 (" + card + ")";
-  }
+  // one line: icon, bold value, optional arrow (degrees clockwise from straight up), small label
+  const line = (ic, value, turn, label, cls) => {
+    const d = document.createElement("div"), b = document.createElement("b");
+    ic.setAttribute("class", "st-i"); b.textContent = value; d.append(ic, b);
+    if (cls) d.className = cls;
+    if (turn !== null) { const a = icon("s-arrow", "arr"); a.style.transform = "rotate(" + turn + "deg)"; d.append(a); }
+    const s = document.createElement("span"); s.className = "sm"; s.textContent = label; d.append(s);
+    fl.append(d);
+  };
+  line(icon("s-thermo"), v.current.feels + "\u00B0", null, "feels like");
+  // the letters say where the wind comes from; the arrow shows where it blows to, as seen by someone facing the sign (up = into the wall)
+  const wd = v.current.windDir, hasDir = wd !== null && wd !== undefined;
+  line(icon("s-wind"), String(v.current.wind), hasDir ? ((wd + 180 - (v.facing === undefined ? 219 : v.facing)) % 360 + 360) % 360 : null,
+       hasDir ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wd / 45) % 8] : v.units.wind);
   const bz = v.current.baro;
   if (bz) {
-    const arrow = { "rapid-rising": "\u2191", rising: "\u2197", steady: "\u2192", falling: "\u2198", "rapid-falling": "\u2193" }[bz.trend] || "";
-    const word = { "rapid-rising": "rising fast", rising: "rising", steady: "steady", falling: "falling", "rapid-falling": "falling fast" }[bz.trend] || "";
-    r = row(); const b = big(r, bz.value + (arrow ? " " + arrow : ""));
-    b.className = "baro " + (bz.trend || "").replace("rapid-", ""); b.title = word;
-    sm(r, " " + bz.unit);
+    const turn = { "rapid-rising": 0, rising: 45, steady: 90, falling: 135, "rapid-falling": 180 }[bz.trend];
+    line(gaugeIcon(bz.hpa), bz.value, turn === undefined ? null : turn, bz.unit, "baro " + (bz.trend || "").replace("rapid-", ""));
   }
-  { const px = Math.round(window.innerHeight * 0.026); fit($("wxFeels"), px, 11, px * 1.3 * 3 + 4, 0); }
+  fitCss(fl, 1e6);
+  $("wxWhen").textContent = v.label === "Tomorrow" ? "Tomorrow" : "";      // after 8 PM the high, low and summary are tomorrow's
   $("wxHi").textContent = " " + v.hi + "\u00B0"; $("wxLo").textContent = " " + v.lo + "\u00B0";
-  $("wxSumText").textContent = v.summary;
+  $("wxSumText").textContent = v.label === "Tomorrow" && !/tomorrow/i.test(v.summary) ? "Tomorrow: " + v.summary[0].toLowerCase() + v.summary.slice(1) : v.summary;
   const g = $("wxGear"); g.textContent = "";
   v.gear.forEach(k => {
     const d = document.createElement("div"); d.className = "gear";
@@ -273,21 +324,29 @@ function renderWeather() {
   });
   renderSky(v);
   tickClock();
-  const vh = window.innerHeight / 100;
-  fit($("wxSumText"), 3.1 * vh, 12, 8.4 * vh, 0);
+  fitCss($("wxSumText"), 8.4 * window.innerHeight / 100);
+}
+// The barometer dial's needle really points at the pressure: 980 hPa far left (stormy), 1046 hPa far right (fair).
+function gaugeIcon(hpa) {
+  const s = icon("s-gauge"); s.setAttribute("viewBox", "0 0 64 64");
+  const turn = Math.max(-75, Math.min(75, ((hpa || 1013) - 1013) / 33 * 75));
+  const n = document.createElementNS(SVGNS, "path"); n.setAttribute("class", "needle"); n.setAttribute("d", "M32 48V25");
+  n.setAttribute("transform", "rotate(" + turn.toFixed(1) + " 32 46)");
+  const c = document.createElementNS(SVGNS, "circle"); c.setAttribute("class", "hub"); c.setAttribute("cx", 32); c.setAttribute("cy", 46); c.setAttribute("r", 5);
+  s.append(n, c); return s;
 }
 function moonSvg(frac) {
   // Northern-hemisphere view: the right side lights up while waxing, the left while waning.
   const s = document.createElementNS(SVGNS, "svg"); s.setAttribute("viewBox", "0 0 64 64");
+  s.setAttribute("class", "moon");
   const base = document.createElementNS(SVGNS, "circle");
-  base.setAttribute("cx", 32); base.setAttribute("cy", 32); base.setAttribute("r", 30);
-  base.setAttribute("fill", "#2a3050"); base.setAttribute("stroke", "rgba(255,255,255,.35)"); base.setAttribute("stroke-width", 1.5);
+  base.setAttribute("cx", 32); base.setAttribute("cy", 32); base.setAttribute("r", 30); base.setAttribute("class", "ic-moonbase");
   s.append(base);
   const c = Math.cos(2 * Math.PI * frac), left = frac >= 0.5, crescent = c > 0, rx = 30 * Math.abs(c);
   const outer = left ? 0 : 1, term = (crescent ? 0 : 1) ^ (left ? 1 : 0);
   const lit = document.createElementNS(SVGNS, "path");
   lit.setAttribute("d", "M32 2A30 30 0 0 " + outer + " 32 62A" + rx.toFixed(2) + " 30 0 0 " + term + " 32 2Z");
-  lit.setAttribute("fill", "#F4EFD0"); s.append(lit);
+  lit.setAttribute("class", "ic-moon"); s.append(lit);
   return s;
 }
 function renderSky(v) {
@@ -325,8 +384,12 @@ function renderSky(v) {
   }
   box.style.display = (box.childElementCount) ? "flex" : "none";
 }
+let clockAt = 0;
 function tickClock() {
   const t = document.getElementById("wxTime"), n = new Date();
+  const minute = Math.floor(n / 60000);
+  if (minute === clockAt && t.textContent) return;             // only touch the page when the minute changes
+  clockAt = minute;
   t.textContent = n.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + "  " +
                   n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
@@ -424,7 +487,7 @@ const bg = (() => {
   function stop() { if (raf) { clearTimeout(raf); raf = 0; } ctx.clearRect(0, 0, W, H); key = ""; }
   return {
     sync(show, v) {
-      if (!show || !v || !v.ok || v.anim === false) { stop(); return; }
+      if (!show || !v || !v.ok || v.anim === false || !themeOpts.wallpaper) { stop(); return; }
       const c = v.current, k2 = [c.kind, c.daypart, c.isDay, c.intensity, Math.round((c.wind || 0) / 8)].join("|");
       if (k2 !== key) { key = k2; size(); S = build(v); }
       start();
@@ -442,91 +505,57 @@ async function loadWeather() {
 
 function render() {
   // live = OBS says streaming, or TikTok says the username is live
-  const since = s => s.liveSince || (s.tiktok && tiktokLive[s.tiktok]) || 0;
-  const live = CONFIG.streamers.filter(s => since(s));
-  const latest = live.sort((a, b) => since(b) - since(a))[0] || null;
+  const live = CONFIG.streamers.some(s => s.liveSince || (s.tiktok && tiktokLive[s.tiktok]));
 
-  const showWx = !latest && !manual && weatherNow && !!wx && wx.ok;
-  awake = !!latest || !!manual || showWx;
+  const showWx = !live && !manual && weatherNow && !!wx && wx.ok;
+  awake = live || !!manual || showWx;
   document.body.classList.toggle("weather", showWx);
   if (showWx) renderWeather();
   bg.sync(showWx, wx);
-  document.body.classList.toggle("live", !!latest || !!manual);
+  document.body.classList.toggle("live", live || !!manual);
   document.body.classList.toggle("manual", !!manual);
-  document.body.classList.toggle("nostream", !latest);
-  document.getElementById("banner").textContent = manual ? manual.title : "\u25CF On Air";
+  document.getElementById("bigmsg").textContent = manual ? manual.title : "On Air";
   document.getElementById("footer").textContent = manual ? manual.footer : "Do Not Disturb";
-  const novideo = CONFIG.maxHeight === 0;
-  document.body.classList.toggle("showbig", !latest && !!manual);
-  document.getElementById("bigmsg").textContent = manual ? manual.title : "";
   fitAll();
 
-  if (!CONFIG.streamers.length) {
-    statusEl.textContent = "No streamers set up yet. Add them on the control page.";
-  } else {
-    const withObs = CONFIG.streamers.filter(s => s.obs);
-    const connected = withObs.filter(s => s.connected).length;
-    statusEl.textContent = `OBS connected: ${connected}/${withObs.length}`;
-  }
-
-  if (latest === shown) return;
-  shown = latest;
-  clearTimeout(reloadTimer);
-  // video only when OBS reports the stream and a Twitch channel is set; TikTok lives get the banner only
-  if (!latest || novideo || !latest.liveSince || !latest.twitch) { stopPlayer(); return; }
-
-  startPlayer(latest);
-  reloadTimer = setTimeout(() => { if (shown === latest) startPlayer(latest); }, CONFIG.reloadAfterMs);
+  showStatus();
 }
 
-let twitchPlayer = null;
-
-function stopPlayer() {
-  twitchPlayer = null;
-  document.getElementById("player").innerHTML = "";
-}
-
-function startPlayer(s) {
-  stopPlayer();
-  if (typeof Twitch === "undefined") return;   // Twitch script didn't load (no internet?)
-  twitchPlayer = new Twitch.Player("player", {
-    channel: s.twitch,
-    parent: [location.hostname],
-    muted: CONFIG.muted,
-    autoplay: true,
-    width: "100%",
-    height: "100%",
-  });
-  const p = twitchPlayer;
-  p.addEventListener(Twitch.Player.PLAYING, () => capQuality(p));
-}
-
-// Pick the best quality at or under CONFIG.maxHeight (falls back to the lowest available).
-function capQuality(p) {
-  try {
-    const opts = (p.getQualities() || [])
-      .map(q => (typeof q === "string" ? q : (q.group || q.name || "")))
-      .map(id => ({ id, h: parseInt((id.match(/^(\d+)p/) || [])[1], 10) }))
-      .filter(o => o.h);
-    if (!opts.length) return;
-    const ok = opts.filter(o => o.h <= CONFIG.maxHeight).sort((a, b) => b.h - a.h);
-    const pick = ok[0] || opts.sort((a, b) => a.h - b.h)[0];
-    if (p.getQuality() !== pick.id) p.setQuality(pick.id);
-  } catch (e) { /* ignore */ }
+function showStatus() {
+  const withObs = CONFIG.streamers.filter(s => s.obs);
+  statusEl.textContent = !CONFIG.streamers.length ? "No streamers set up yet. Add them on the settings page."
+    : `OBS connected: ${withObs.filter(s => s.connected).length}/${withObs.length}`;
 }
 
 function setLive(s, active) {
-  if (active && !s.liveSince) s.liveSince = Date.now();
-  if (!active) s.liveSince = null;
+  if (active === !!s.liveSince) return;         // no change: a PC that's switched off must not redraw the sign every few seconds
+  s.liveSince = active ? Date.now() : null;
   render();
 }
+function setConnected(s, on) {
+  if (!!s.connected === on) return;
+  s.connected = on; showStatus();
+}
 
+const OBS_PING_MS = 20000, OBS_DEAD_MS = 50000;
 function connect(s) {
-  let ws;
-  try { ws = new WebSocket("ws://" + s.obs); } catch (e) { return setTimeout(() => connect(s), 5000); }
+  let ws, ping = null, heard = Date.now(), over = false;
+  const finish = () => {                        // runs once, however the connection ended
+    if (over) return; over = true;
+    clearInterval(ping); setConnected(s, false); setLive(s, false);
+    s.wait = Math.min(15000, (s.wait || 2500) * 2);     // 5 s, 10 s, then every 15 s
+    setTimeout(() => connect(s), s.wait);
+    try { ws.close(); } catch (e) { /* already gone */ }
+  };
+  const ask = () => { try { ws.send(JSON.stringify({ op: 6, d: { requestType: "GetStreamStatus", requestId: "status" } })); } catch (e) { finish(); } };
+  try { ws = new WebSocket("ws://" + s.obs); } catch (e) { return finish(); }
+  // a PC that crashes or loses power never says goodbye; without this check the sign would stay On Air for hours
+  ping = setInterval(() => { if (Date.now() - heard > OBS_DEAD_MS) finish(); else if (s.connected) ask(); }, OBS_PING_MS);
 
   ws.onmessage = async (ev) => {
-    const msg = JSON.parse(ev.data);
+    if (over) return;
+    heard = Date.now();
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
     const d = msg.d || {};
     if (msg.op === 0) {                       // Hello
       const ident = { op: 1, d: { rpcVersion: 1, eventSubscriptions: 64 } }; // 64 = Outputs events only
@@ -536,29 +565,27 @@ function connect(s) {
       }
       ws.send(JSON.stringify(ident));
     } else if (msg.op === 2) {                // Identified
-      s.connected = true; render();
-      ws.send(JSON.stringify({ op: 6, d: { requestType: "GetStreamStatus", requestId: "init" } }));
-    } else if (msg.op === 7 && d.requestId === "init" && d.requestStatus && d.requestStatus.result) {
+      s.wait = 0; setConnected(s, true); ask();
+    } else if (msg.op === 7 && d.requestId === "status" && d.requestStatus && d.requestStatus.result) {
       setLive(s, !!d.responseData.outputActive);
     } else if (msg.op === 5 && d.eventType === "StreamStateChanged") {
       setLive(s, !!d.eventData.outputActive);
     }
   };
-  ws.onclose = () => { s.connected = false; setLive(s, false); setTimeout(() => connect(s), 5000); };
-  ws.onerror = () => ws.close();
+  ws.onclose = ws.onerror = finish;
 }
 
 // Poll the server: manual override + "did the settings change?" (if so, reload the page)
 async function pollState() {
-  // tell the server whether the sign has anything to show (a watcher on the netbook sleeps the screen when not)
-  fetch("/awake", { method: "POST", body: JSON.stringify({ awake }) }).catch(() => {});
   try {
-    const r = await fetch("/state", { cache: "no-store" });
+    // "awake" tells the server whether the sign has anything to show (a watcher on the netbook sleeps the screen when not)
+    const r = await fetch("/state?awake=" + (awake ? 1 : 0), { cache: "no-store" });
     const s = await r.json();
     if (cfgRev !== null && s.cfgRev !== cfgRev) { location.reload(); return; }
     // a new onair.html was deployed: reload the page (no browser restart needed)
     if (uiRev !== null && s.uiRev !== uiRev) { location.reload(); return; }
     uiRev = s.uiRev;
+    useTheme(s.theme);
     const tl = s.tiktok || {};
     if (JSON.stringify(tl) !== JSON.stringify(tiktokLive)) { tiktokLive = tl; render(); }
     const m = s.mode === "manual" ? { mode: s.mode, title: s.title, footer: s.footer, until: s.until } : null;
@@ -576,13 +603,11 @@ async function boot() {
     const r = await fetch("/api/config", { cache: "no-store" });
     const c = await r.json();
     cfgRev = c.rev;
-    CONFIG.maxHeight = c.maxHeight === 0 ? 0 : (c.maxHeight || 360);
-    CONFIG.muted = c.muted !== false;
     CONFIG.streamers = c.streamers || [];
   } catch (e) { setTimeout(boot, 3000); return; }
   CONFIG.streamers.filter(s => s.obs).forEach(connect);
+  await pollState();
   render();
-  pollState();
   setInterval(pollState, 2000);
 }
 boot();

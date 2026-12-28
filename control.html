@@ -30,7 +30,7 @@
   <h1>Door Sign</h1>
   <div id="cur">loading…</div>
 
-  <button class="auto" onclick="auto()">Back to automatic (follows OBS)</button>
+  <button class="auto" onclick="auto()">Back to automatic</button>
   <hr>
 
   <label>How long?</label>
@@ -57,11 +57,11 @@
   <input id="f" maxlength="80" placeholder="Do Not Enter">
   <button class="alt" onclick="setManual($('t').value, $('f').value)">Show custom message</button>
 
-  <p style="text-align:center;margin-top:30px"><a href="/config" style="color:#7fb0ff;font-size:16px">Settings (streamers, weather, network)</a></p>
+  <p style="text-align:center;margin-top:30px"><a href="/themes" style="color:#7fb0ff;font-size:16px">Themes</a></p>
+  <p style="text-align:center;margin-top:14px"><a href="/config" style="color:#7fb0ff;font-size:16px">Settings (streamers, weather, network)</a></p>
 
 <script>
 const $ = id => document.getElementById(id);
-let cfg = { streamers: [], maxHeight: 360, muted: true };
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -80,7 +80,7 @@ async function refresh() {
       const until = s.until ? " (until " + fmtWhen(new Date(s.until * 1000)) + ")" : "";
       $("cur").textContent = "Showing: " + s.title + " / " + s.footer + until;
     } else {
-      $("cur").textContent = "Automatic (follows OBS)";
+      $("cur").textContent = "Automatic (follows OBS and TikTok)";
     }
   } catch (e) {
     $("cur").textContent = "Can't reach the sign";
@@ -122,7 +122,8 @@ $("mins").addEventListener("change", updateAt);
 $("at").addEventListener("input", updateAt);
 
 refresh();
-setInterval(refresh, 10000);
+setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>

@@ -18,7 +18,7 @@ apt-get install -y firmware-b43-installer || echo "(no b43 firmware installed; f
 
 # --- app files ---
 mkdir -p "$H/onair"
-cp onair.html control.html config.html server.py weather.py nightshift.py tiktok.py display-watch.py "$H/onair/"
+cp onair.html control.html config.html themes.html server.py themes.py weather.py nightshift.py tiktok.py display-watch.py "$H/onair/"
 install -m 755 -o root -g root doorsign-net /usr/local/sbin/doorsign-net
 # the wired interface name differs per machine (the helper defaults to enp2s0)
 ETHIF=$(ls /sys/class/net | grep -E '^(en|eth)' | head -1)
@@ -35,7 +35,7 @@ ExecStart=
 ExecStart=-/sbin/agetty --autologin $U --noclear %I \$TERM
 EOT
 
-# --- web server on port 80 (Twitch embeds need http://, not file://) ---
+# --- web server on port 80 ---
 cat > /etc/systemd/system/onair-web.service <<EOT
 [Unit]
 Description=On Air door sign web server
@@ -46,6 +46,7 @@ User=$U
 WorkingDirectory=$H/onair
 ExecStart=/usr/bin/python3 $H/onair/server.py
 Restart=always
+RestartSec=2
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 
 [Install]

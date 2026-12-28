@@ -5,13 +5,15 @@ Phone hits http://doorsign.local (or the netbook IP) on the home network."""
 import copy
 import json
 import os
-import re
+import shutil
 import subprocess
+import threading
 import time
 import urllib.parse
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import nightshift
+import themes
 import tiktok
 import weather
 
@@ -20,18 +22,27 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE_FILE = os.path.join(ROOT, "state.json")
 CONFIG_FILE = os.path.join(ROOT, "config.json")
 AUTO = {"mode": "auto"}
-DEFAULT_CONFIG = {"maxHeight": 360, "muted": True, "sleepIdle": True, "streamers": [], "rev": 0,
+DEFAULT_CONFIG = {"sleepIdle": True, "streamers": [], "rev": 0,
                   "weather": weather.default_weather(), "nightshift": nightshift.default_night()}
 PREVIEW = {"k": nightshift.NORMAL_K, "until": 0.0}   # strength slider on the config page
 AWAKE = {"awake": True, "t": 0.0}   # last report from the sign page (in memory only)
-ALLOWED_HEIGHTS = (0, 160, 360, 480, 720)   # 0 = no video
 NET_HELPER = "/usr/local/sbin/doorsign-net"   # root helper, called through sudo
+MAX_BODY = 256 * 1024
+# the only files this server hands out; config.json and friends hold passwords and stay private
+PAGES = {"/": "control.html", "/control.html": "control.html", "/onair.html": "onair.html",
+         "/config": "config.html", "/config.html": "config.html", "/network": "config.html",   # /network is the old address
+         "/themes": "themes.html", "/themes.html": "themes.html"}
+# what the sign page may load: itself, and OBS over ws://
+SIGN_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'")
 
 
 def write_json(path, obj):
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(obj, f)
+        f.flush()
+        os.fsync(f.fileno())       # this machine loses power without warning
     os.replace(tmp, path)
 
 
@@ -52,6 +63,7 @@ def net_helper(cmd, payload=None, timeout=40):
 
 
 # ---------- weather ----------
+TH = themes.Store(ROOT)
 TT = tiktok.Poller(lambda: [x["tiktok"] for x in load_config().get("streamers", []) if x.get("tiktok")])
 WX = weather.Fetcher(lambda: load_config(), os.path.join(ROOT, "weather-cache.json"))
 
@@ -92,19 +104,67 @@ def load_state():
 
 
 # ---------- config ----------
+_cfg_lock = threading.Lock()
+_cfg = {"stamp": None, "cfg": None}
+
+
+def _read_config():
+    for path in (CONFIG_FILE, CONFIG_FILE + ".bak"):     # the last good copy, if a crash ate the real one
+        try:
+            with open(path) as f:
+                c = json.load(f)
+        except Exception:
+            continue
+        out = copy.deepcopy(DEFAULT_CONFIG)
+        for k in DEFAULT_CONFIG:
+            if k in c:
+                out[k] = c[k]
+        out["weather"] = weather.clean_config(out["weather"]) if "weather" in c else weather.default_weather()
+        out["nightshift"] = nightshift.clean_config(c.get("nightshift"))
+        return out
+    return copy.deepcopy(DEFAULT_CONFIG)
+
+
 def load_config():
+    """The settings. Asked for several times a second, so the file is only parsed again when it changes.
+    Callers must not modify the result."""
+    try:
+        st = os.stat(CONFIG_FILE)
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = "none"
+    with _cfg_lock:
+        if _cfg["stamp"] != stamp:
+            _cfg["cfg"], _cfg["stamp"] = _read_config(), stamp
+        return _cfg["cfg"]
+
+
+def save_config(c):
     try:
         with open(CONFIG_FILE) as f:
-            c = json.load(f)
+            json.load(f)
+        shutil.copy2(CONFIG_FILE, CONFIG_FILE + ".bak")
     except Exception:
-        return copy.deepcopy(DEFAULT_CONFIG)
-    out = copy.deepcopy(DEFAULT_CONFIG)
-    for k in DEFAULT_CONFIG:
-        if k in c:
-            out[k] = c[k]
-    out["weather"] = weather.clean_config(out["weather"]) if "weather" in c else weather.default_weather()
-    out["nightshift"] = nightshift.clean_config(c.get("nightshift"))
-    return out
+        pass
+    write_json(CONFIG_FILE, c)
+
+
+def public_config(cfg):
+    """The settings without the OBS passwords, for every browser that isn't the sign itself."""
+    c = copy.deepcopy(cfg)
+    for x in c["streamers"]:
+        x["hasPassword"] = bool(x.get("password"))
+        x["password"] = ""
+    return c
+
+
+def keep_passwords(body, old):
+    """A blank password with hasPassword set means "unchanged", but only for the same OBS address."""
+    saved = {x.get("obs"): x.get("password", "") for x in old.get("streamers", []) if x.get("obs")}
+    for x in body.get("streamers") or []:
+        if isinstance(x, dict) and not x.get("password") and x.get("hasPassword"):
+            c = clean_streamer(x)
+            x["password"] = saved.get(c["obs"], "") if c else ""
 
 
 def clean_streamer(s):
@@ -112,18 +172,11 @@ def clean_streamer(s):
     obs = str(s.get("obs", "")).strip().replace("ws://", "").rstrip("/")
     if obs and ":" not in obs:
         obs += ":4455"
-    twitch = str(s.get("twitch", "")).strip().lower().rstrip("/").split("/")[-1]
     tt = tiktok.clean_user(s.get("tiktok", ""))
-    has_obs = bool(obs and twitch)       # OBS detection needs the address; Twitch gives the video
-    if not has_obs and not tt:
+    if not obs and not tt:
         return None
-    return {
-        "name": name or twitch or tt,
-        "obs": obs[:80] if has_obs else "",
-        "password": str(s.get("password", ""))[:128] if has_obs else "",
-        "twitch": twitch[:40] if has_obs else "",
-        "tiktok": tt,
-    }
+    return {"name": name or tt or obs.split(":")[0], "obs": obs[:80],
+            "password": str(s.get("password", ""))[:128] if obs else "", "tiktok": tt}
 
 
 def build_config(body):
@@ -133,15 +186,7 @@ def build_config(body):
             c = clean_streamer(s)
             if c:
                 streamers.append(c)
-    try:
-        height = int(body.get("maxHeight", 360))
-    except Exception:
-        height = 360
-    if height not in ALLOWED_HEIGHTS:
-        height = 360
     return {
-        "maxHeight": height,
-        "muted": bool(body.get("muted", True)),
         "sleepIdle": bool(body.get("sleepIdle", True)),
         "weather": weather.clean_config(body.get("weather")),
         "nightshift": nightshift.clean_config(body.get("nightshift")),
@@ -150,46 +195,104 @@ def build_config(body):
     }
 
 
-class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *a, **k):
-        super().__init__(*a, directory=ROOT, **k)
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"      # the sign polls every 2 s: keep one connection open instead of making new ones
+    timeout = 60
+    wbufsize = 64 * 1024               # headers and body leave in one packet
+
+    def _send(self, data, ctype, code=200, extra=()):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def _json(self, obj, code=200):
-        data = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self._send(json.dumps(obj).encode(), "application/json", code)
+
+    def _page(self, name):
+        try:
+            with open(os.path.join(ROOT, name), "rb") as f:
+                data = f.read()
+        except OSError:
+            return self.send_error(404)
+        self._send(data, "text/html; charset=utf-8",
+                   extra=[("Content-Security-Policy", SIGN_CSP)] if name == "onair.html" else [("X-Frame-Options", "DENY")])
+
+    def _theme_file(self, found):
+        if not found:
+            return self.send_error(404)
+        # sandbox: even opened directly, a picture from a theme can't run anything
+        self._send(found[0], found[1], extra=[("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")])
 
     def _body(self):
-        n = int(self.headers.get("Content-Length", 0))
-        return json.loads(self.rfile.read(n) or b"{}")
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= n <= MAX_BODY:
+            raise ValueError("too big")
+        d = json.loads(self.rfile.read(n) or b"{}")
+        if not isinstance(d, dict):
+            raise ValueError("not an object")
+        return d
+
+    def _local(self):
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def _foreign(self):
+        """True when some other website is trying to press our buttons through a visitor's browser."""
+        o = self.headers.get("Origin")
+        return bool(o) and urllib.parse.urlsplit(o).netloc.lower() != (self.headers.get("Host") or "").lower()
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def do_HEAD(self):
+        self.do_GET()
+
     def do_GET(self):
-        path = self.path.split("?")[0]
+        path, _, query = self.path.partition("?")
+        q = urllib.parse.parse_qs(query)
+        if len(path) > 1:
+            path = path.rstrip("/")
+        if path in PAGES:
+            return self._page(PAGES[path])
         if path == "/state":
-            s = load_state()
+            if "awake" in q and self._local():     # the sign reports in with the same request
+                AWAKE["awake"], AWAKE["t"] = q["awake"][0] != "0", time.time()
+            s = dict(load_state())
             cfg = load_config()
             s["cfgRev"] = cfg["rev"]
             s["weatherNow"] = weather_now(cfg)
             s["tiktok"] = TT.live_map()
-            try: s["uiRev"] = int(os.path.getmtime(os.path.join(ROOT, "onair.html")))
-            except OSError: s["uiRev"] = 0
+            s["theme"] = TH.state()
+            try:
+                s["uiRev"] = int(os.path.getmtime(os.path.join(ROOT, "onair.html")))
+            except OSError:
+                s["uiRev"] = 0
             return self._json(s)
-        if path in ("/api/config",):
-            return self._json(load_config())
+        if path == "/api/config":
+            c = load_config()
+            return self._json(c if self._local() else public_config(c))
+        if path == "/api/themes":
+            return self._json(TH.view())
+        if path == "/api/themes/preview":
+            try:
+                return self._theme_file(TH.read_installed(q.get("key", [""])[0], "preview.png"))
+            except themes.ThemeError:
+                return self.send_error(404)
+        if path.startswith("/theme/"):
+            return self._theme_file(TH.read_active(path[7:]))
         if path == "/api/tiktok":
             return self._json(TT.status())
         if path == "/weather":
             v = WX.view()
             return self._json({"ok": True, **v} if v else {"ok": False, "error": WX.error or "no data yet"})
         if path == "/api/zip":
-            z = urllib.parse.parse_qs(self.path.partition("?")[2]).get("zip", [""])[0]
+            z = q.get("zip", [""])[0]
             try:
                 return self._json({"ok": True, "place": weather.lookup_zip(z.strip())[2]})
             except ValueError as e:
@@ -197,29 +300,41 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 return self._json({"ok": False, "error": "Can't reach the ZIP lookup service"})
         if path == "/awake":
-            return self._json({"awake": AWAKE["awake"], "age": time.time() - AWAKE["t"],
-                               "sleepIdle": load_config()["sleepIdle"],
-                               "kelvin": (PREVIEW["k"] if time.time() < PREVIEW["until"]
-                                          else night_info(load_config())["kelvin"])})
+            cfg = load_config()
+            return self._json({"awake": AWAKE["awake"], "age": time.time() - AWAKE["t"], "sleepIdle": cfg["sleepIdle"],
+                               "kelvin": PREVIEW["k"] if time.time() < PREVIEW["until"] else night_info(cfg)["kelvin"]})
         if path == "/api/night":
             return self._json(night_info(load_config()))
-        if path in ("/config", "/config/", "/network", "/network/"):
-            self.path = "/config.html"      # /network is the old address
-            return super().do_GET()
         if path == "/net/status":
             return self._json(net_helper("status"))
         if path == "/net/scan":
             return self._json(net_helper("scan", timeout=60))
-        if path == "/":
-            self.path = "/control.html"   # bare address = phone control page; the sign itself uses /onair.html
-        return super().do_GET()
+        self.send_error(404)
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if self._foreign():
+            self.close_connection = True
+            return self._json({"error": "cross-site request refused"}, 403)
         try:
             body = self._body()
         except Exception:
+            self.close_connection = True
             return self._json({"error": "bad request"}, 400)
+
+        if path.startswith("/api/themes/"):
+            key = str(body.get("key") or "")
+            job = {"refresh": TH.refresh, "repo/add": lambda: TH.add_repo(body.get("repo")),
+                   "repo/remove": lambda: TH.remove_repo(body.get("repo")), "install": lambda: TH.install(key),
+                   "remove": lambda: TH.remove(key), "apply": lambda: TH.apply(key)}.get(path[12:])
+            if not job:
+                return self.send_error(404)
+            try:
+                return self._json(job())
+            except themes.ThemeError as e:
+                return self._json({"error": str(e)})
+            except OSError as e:
+                return self._json({"error": "The sign couldn't save that (%s)" % (e.strerror or "disk error")})
 
         if path == "/api/night/preview":     # show the warm colors for 10 s, then back to the real schedule
             try:
@@ -254,14 +369,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(s)
 
         if path == "/awake":
-            AWAKE["awake"] = bool(body.get("awake", True))
-            AWAKE["t"] = time.time()
+            if self._local():                  # older copies of the sign page still report this way
+                AWAKE["awake"], AWAKE["t"] = bool(body.get("awake", True)), time.time()
             return self._json({"ok": True})
 
         if path in ("/config", "/api/config"):
+            keep_passwords(body, load_config())
             c = build_config(body)
-            write_json(CONFIG_FILE, c)
-            return self._json(c)
+            save_config(c)
+            return self._json(c if self._local() else public_config(c))
 
         if path == "/net/connect":
             return self._json(net_helper("connect", body, timeout=30))
@@ -282,4 +398,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     WX.start()
+    TT.start()
+    ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
