@@ -425,6 +425,9 @@ function tickClock() {
   const minute = Math.floor(n / 60000);
   if (minute === clockAt && t.textContent) return;             // only touch the page when the minute changes
   clockAt = minute;
+  // for themes: body gets tod-morning (5 AM), tod-midday (11 AM), tod-evening (5 PM) or tod-night (9 PM)
+  const hr = n.getHours(), part = hr < 5 || hr >= 21 ? "night" : hr < 11 ? "morning" : hr < 17 ? "midday" : "evening";
+  ["morning", "midday", "evening", "night"].forEach(p => document.body.classList.toggle("tod-" + p, p === part));
   t.textContent = n.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + "  " +
                   n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
