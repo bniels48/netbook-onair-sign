@@ -152,6 +152,8 @@ class Themes(unittest.TestCase):
         self.assertNotEqual(now["rev"], before["rev"])
         self.assertIn(b"bg.png", call("/theme/theme.css")[1])
         self.assertEqual(call("/theme/bg.png")[1], b"png")
+        self.assertEqual(call("/theme/%d/bg.png" % now["rev"])[1], b"png")
+        self.assertEqual(call("/theme/1/2/bg.png")[0], 404)
         self.assertEqual(themes.Store(TMP).active, key, "survives a restart")
         pack(css="#wx { color: blue; }", version="1.1")
         self.assertTrue(call("/api/themes/refresh", {})[1]["repos"][-1]["themes"][0]["update"])

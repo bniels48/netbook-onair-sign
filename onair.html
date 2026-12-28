@@ -272,7 +272,7 @@ function useTheme(t) {
   };
   if (first) return done();              // the page was loaded with the right stylesheet already
   const old = document.getElementById("themeCss"), l = document.createElement("link");
-  l.id = "themeCss"; l.rel = "stylesheet"; l.href = "/theme/theme.css?v=" + t.rev;
+  l.id = "themeCss"; l.rel = "stylesheet"; l.href = "/theme/" + t.rev + "/theme.css";     // a new folder name each time, or the browser reuses the old pictures
   l.onload = l.onerror = () => { old.remove(); done(); };
   old.after(l);
 }

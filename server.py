@@ -288,7 +288,8 @@ class Handler(BaseHTTPRequestHandler):
             except themes.ThemeError:
                 return self.send_error(404)
         if path.startswith("/theme/"):
-            return self._theme_file(TH.read_active(path[7:]))
+            first, _, rest = path[7:].partition("/")       # /theme/<revision>/file: the number only defeats caching
+            return self._theme_file(TH.read_active(rest if first.isdigit() and rest else path[7:]))
         if path == "/api/tiktok":
             return self._json(TT.status())
         if path == "/weather":
