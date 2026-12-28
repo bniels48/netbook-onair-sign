@@ -16,6 +16,10 @@ apt-get install -y --no-install-recommends xorg openbox firefox-esr python3 uncl
 # Broadcom BCM43xx Wi-Fi (e.g. Acer Aspire One). Skip or fail harmlessly on other hardware.
 apt-get install -y firmware-b43-installer || echo "(no b43 firmware installed; fine if your Wi-Fi works without it)"
 
+# doorsign.local over IPv4 only: when a router changes its IPv6 addresses, avahi can mistake itself for another
+# device and rename the sign to doorsign-2.local
+sed -i "s/^#*use-ipv6=.*/use-ipv6=no/" /etc/avahi/avahi-daemon.conf && systemctl restart avahi-daemon || true
+
 # --- app files ---
 mkdir -p "$H/onair"
 cp onair.html control.html config.html themes.html view.html server.py themes.py brightness.py weather.py nightshift.py tiktok.py display-watch.py "$H/onair/"
