@@ -132,6 +132,18 @@ def download(url, limit):
     return data
 
 
+def pin(slug, ref):
+    """The commit a branch points at right now. raw.githubusercontent.com caches branches for five minutes, file by
+    file, so a fresh index can arrive with an old stylesheet; a commit's files never change."""
+    try:
+        url = "https://github.com/%s/raw/%s/index.json" % (slug, ref)
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+            m = re.fullmatch(r"https://raw\.githubusercontent\.com/[^/]+/[^/]+/([0-9a-f]{40})/index\.json", r.geturl())
+            return m.group(1) if m else ref
+    except OSError:
+        return ref          # the download that follows explains what's wrong
+
+
 def _write(path, data):
     tmp = path + ".tmp"
     with open(tmp, "wb") as f:
@@ -144,10 +156,10 @@ def _write(path, data):
 class Store:
     """Installed themes, the list of repositories and which theme is active."""
 
-    def __init__(self, root, fetch=download):
+    def __init__(self, root, fetch=download, pin=pin):
         self.dir = os.path.join(root, "themes")
         self.state_file = os.path.join(root, "themes.json")
-        self.fetch = fetch
+        self.fetch, self.pin = fetch, pin
         self.lock = threading.RLock()       # held while files change, never while downloading
         self.work = threading.Lock()        # one download job at a time
         self.indexes = {}                   # slug -> {"name","themes","error","t"}
@@ -246,7 +258,7 @@ class Store:
                     have = inst.get(key.lower())
                     items.append({k: m[k] for k in ("id", "name", "author", "version", "description")} | {
                         "key": key, "installed": bool(have), "update": bool(have) and have["sum"] != _sum(m["files"]),
-                        "previewUrl": RAW % (slug, ref, "themes/%s/preview.png" % m["id"]) if m["preview"] else ""})
+                        "previewUrl": RAW % (slug, ix.get("at") or ref, "themes/%s/preview.png" % m["id"]) if m["preview"] else ""})
                 repos.append({"slug": slug, "ref": ref, "name": ix.get("name") or slug, "error": ix.get("error", ""),
                               "loaded": bool(ix), "themes": items})
             for m in inst.values():
@@ -255,12 +267,13 @@ class Store:
 
     # -- repositories --
     def _load_index(self, slug, ref):
-        data = self.fetch(RAW % (slug, ref, "index.json"), MAX_INDEX)
+        at = self.pin(slug, ref)
+        data = self.fetch(RAW % (slug, at, "index.json"), MAX_INDEX)
         try:
             d = json.loads(data.decode("utf-8"))
         except ValueError:
             raise ThemeError("This repository's index.json can't be read")
-        return clean_index(d)
+        return dict(clean_index(d), at=at)
 
     def refresh(self):
         with self.work:
@@ -309,10 +322,10 @@ class Store:
                 raise ThemeError("That theme isn't in the repository any more")
             files, total = {}, 0
             for f in m["files"]:
-                data = self.fetch(RAW % (slug, ref, "themes/%s/%s" % (tid, f["name"])), MAX_FILE)
+                data = self.fetch(RAW % (slug, ix["at"], "themes/%s/%s" % (tid, f["name"])), MAX_FILE)
                 total += len(data)
                 if hashlib.sha256(data).hexdigest() != f["sha256"]:
-                    raise ThemeError("%s doesn't match the index. If the pack was just updated, try again in five minutes." % f["name"])
+                    raise ThemeError("%s doesn't match the pack's index.json, so it wasn't installed. The pack's author needs to rebuild the index." % f["name"])
                 if total > MAX_TOTAL:
                     raise ThemeError("This theme is too big for the sign")
                 files[f["name"]] = data

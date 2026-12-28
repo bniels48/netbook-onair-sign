@@ -43,6 +43,7 @@ def fake_fetch(url, limit):
 
 
 server.TH.fetch = fake_fetch
+server.TH.pin = lambda slug, ref: ref
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 PORT = srv.server_address[1]
