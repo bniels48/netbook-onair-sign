@@ -102,6 +102,7 @@
   .day .dh { font-size: 2.4vh; font-weight: 700; }
   .day .dl { font-size: 2.1vh; opacity: .65; }
   .day .dp { font-size: 1.6vh; color: var(--pop, #9fd8ff); height: 1.9vh; line-height: 1.9vh; margin-top: .1vh; }
+  .hr .hp.lo, .day .dp.lo { opacity: .72; }      /* unlikely: still there, just quieter */
   /* ---------- moon + northern lights ---------- */
   #wx { --aur-r: #ff7b7b; --aur-y: #ffd23f; --aur-g: #5df08a; }
   #wxSky { display: flex; flex-wrap: wrap; gap: 1.2vh 2.5vw; }
@@ -309,7 +310,7 @@ function renderWeather() {
   (v.hours || []).forEach(x => {
     const d = document.createElement("div"); d.className = "hr";
     const mk = (c, t) => { const e = document.createElement("div"); e.className = c; e.textContent = t; return e; };
-    d.append(mk("hn", x.label), icon(iconId(x.kind, x.isDay)), mk("ht", x.temp + "\u00B0"), mk("hp", x.pop >= 20 ? x.pop + "%" : ""));
+    d.append(mk("hn", x.label), icon(iconId(x.kind, x.isDay)), mk("ht", x.temp + "\u00B0"), mk(x.pop >= 20 ? "hp" : "hp lo", x.pop + "%"));
     hrs.append(d);
   });
   const days = $("wxDays"); days.textContent = "";
@@ -319,7 +320,7 @@ function renderWeather() {
     const dn = mk("dn", ""); const [wd, dm] = String(x.dow).split(" ");
     dn.append(document.createTextNode(wd)); if (dm) { const i = document.createElement("i"); i.textContent = dm; dn.append(i); }
     d.append(dn, icon(iconId(x.kind, true)), mk("dh", x.hi + "\u00B0"), mk("dl", x.lo + "\u00B0"),
-             mk("dp", x.pop >= 20 ? x.pop + "%" : ""));
+             mk(x.pop >= 20 ? "dp" : "dp lo", x.pop + "%"));
     days.append(d);
   });
   renderSky(v);
