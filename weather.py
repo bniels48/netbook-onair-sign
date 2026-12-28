@@ -236,7 +236,7 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
     for j in range(1, min(8, len(d["time"]))):
         code = d["weather_code"][j]
         days.append({
-            "dow": datetime.strptime(d["time"][j], "%Y-%m-%d").strftime("%a"),
+            "dow": (lambda t: "%s %d" % (t.strftime("%a"), t.day))(datetime.strptime(d["time"][j], "%Y-%m-%d")),
             "kind": kind(code), "name": NAMES.get(code, ""),
             "hi": T(d["temperature_2m_max"][j]), "lo": T(d["temperature_2m_min"][j]),
             "pop": d["precipitation_probability_max"][j] or 0,
