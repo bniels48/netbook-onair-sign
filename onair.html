@@ -183,6 +183,9 @@
 <script>
 // Settings are edited from the phone control page and saved on the netbook.
 const CONFIG = { streamers: [] };
+// ?view = a mirror on someone's phone or PC (see view.html): it copies what the sign reports and never talks to OBS itself.
+const VIEW = new URLSearchParams(location.search).has("view");
+let signLive = false;
 
 const statusEl = document.getElementById("status");
 let manual = null, cfgRev = null; let uiRev = null, tiktokLive = {};
@@ -506,13 +509,14 @@ async function loadWeather() {
 
 function render() {
   // live = OBS says streaming, or TikTok says the username is live
-  const live = CONFIG.streamers.some(s => s.liveSince || (s.tiktok && tiktokLive[s.tiktok]));
+  const live = VIEW ? signLive : CONFIG.streamers.some(s => s.liveSince || (s.tiktok && tiktokLive[s.tiktok]));
 
   const showWx = !live && !manual && weatherNow && !!wx && wx.ok;
   awake = live || !!manual || showWx;
   document.body.classList.toggle("weather", showWx);
   if (showWx) renderWeather();
   bg.sync(showWx, wx);
+  if (!VIEW) signLive = live;                  // passed on with the next poll
   document.body.classList.toggle("live", live || !!manual);
   document.body.classList.toggle("manual", !!manual);
   document.getElementById("bigmsg").textContent = manual ? manual.title : "On Air";
@@ -523,6 +527,7 @@ function render() {
 }
 
 function showStatus() {
+  if (VIEW) { statusEl.textContent = "Nothing on the sign right now"; return; }
   const withObs = CONFIG.streamers.filter(s => s.obs);
   statusEl.textContent = !CONFIG.streamers.length ? "No streamers set up yet. Add them on the settings page."
     : `OBS connected: ${withObs.filter(s => s.connected).length}/${withObs.length}`;
@@ -578,9 +583,10 @@ function connect(s) {
 
 // Poll the server: manual override + "did the settings change?" (if so, reload the page)
 async function pollState() {
+  if (VIEW && document.hidden) return;          // a mirror in a background tab leaves the netbook alone
   try {
     // "awake" tells the server whether the sign has anything to show (a watcher on the netbook sleeps the screen when not)
-    const r = await fetch("/state?awake=" + (awake ? 1 : 0), { cache: "no-store" });
+    const r = await fetch(VIEW ? "/state" : "/state?awake=" + (awake ? 1 : 0) + "&live=" + (signLive ? 1 : 0), { cache: "no-store" });
     const s = await r.json();
     if (cfgRev !== null && s.cfgRev !== cfgRev) { location.reload(); return; }
     // a new onair.html was deployed: reload the page (no browser restart needed)
@@ -590,7 +596,8 @@ async function pollState() {
     const tl = s.tiktok || {};
     if (JSON.stringify(tl) !== JSON.stringify(tiktokLive)) { tiktokLive = tl; render(); }
     const m = s.mode === "manual" ? { mode: s.mode, title: s.title, footer: s.footer, until: s.until } : null;
-    const wn = !!s.weatherNow;
+    const wn = VIEW || !!s.weatherNow;           // a mirror shows the weather even while the sign sleeps
+    if (VIEW && !!s.signLive !== signLive) { signLive = !!s.signLive; render(); }
     if (JSON.stringify(m) !== JSON.stringify(manual) || wn !== weatherNow) { manual = m; weatherNow = wn; render(); }
     if (weatherNow) {
       if (!wx || !wx.ok || Date.now() - wxAt > 5 * 60 * 1000) loadWeather();
@@ -606,10 +613,11 @@ async function boot() {
     cfgRev = c.rev;
     CONFIG.streamers = c.streamers || [];
   } catch (e) { setTimeout(boot, 3000); return; }
-  CONFIG.streamers.filter(s => s.obs).forEach(connect);
+  if (!VIEW) CONFIG.streamers.filter(s => s.obs).forEach(connect);
   await pollState();
   render();
-  setInterval(pollState, 2000);
+  setInterval(pollState, VIEW ? 3000 : 2000);
+  if (VIEW) document.addEventListener("visibilitychange", () => { if (!document.hidden) pollState(); });
 }
 boot();
 </script>

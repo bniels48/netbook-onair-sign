@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Door Sign: view now</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; font-family: system-ui, Arial, sans-serif; }
+  #fill { position: fixed; inset: 0; filter: brightness(.45); }
+  #sign { position: fixed; left: 0; top: 0; width: 600px; height: 1024px; border: 0; transform-origin: 0 0; background: #000; }
+  body.wide #sign { border-radius: 26px; box-shadow: 0 0 50px rgba(0,0,0,.5); }
+  #tap { position: fixed; inset: 0; }                      /* the copy is for looking at, not for touching */
+  #bar { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; transition: opacity .4s; }
+  body.wide #bar { left: auto; right: 24px; bottom: 24px; transform: none; }
+  #bar.off { opacity: 0; pointer-events: none; }
+  #bar a, #bar button, #bar span { padding: 11px 18px; font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; color: #fff; background: rgba(20,22,26,.88); text-decoration: none; }
+  #bar a, #bar button { cursor: pointer; }
+  #bar :focus-visible { outline: 3px solid #7fb0ff; }
+</style>
+</head>
+<body>
+<div id="fill"></div>
+<iframe id="sign" src="/onair.html?view=1" title="What the sign is showing" scrolling="no"></iframe>
+<div id="tap"></div>
+<div id="bar"></div>
+<script>
+// The sign is laid out for exactly 600 x 1024, so show it at that size and scale the whole thing to fit.
+const $ = id => document.getElementById(id), sign = $("sign"), bar = $("bar");
+const inApp = /DoorSigniOS/.test(navigator.userAgent);
+function place() {
+  const w = innerWidth, h = innerHeight, wide = w / h > 0.8;
+  const k = Math.min(w / 600, h / 1024) * (wide ? 0.97 : 1);
+  document.body.classList.toggle("wide", wide);
+  sign.style.transform = `translate(${(w - 600 * k) / 2}px, ${(h - 1024 * k) / 2}px) scale(${k})`;
+}
+addEventListener("resize", place); place();
+
+// Around the sign: a dimmed version of its own background, so any screen shape looks filled.
+function fill() {
+  const d = sign.contentDocument, f = $("fill").style;
+  if (!d || !d.body) return;
+  const live = d.body.classList.contains("live"), wx = d.body.classList.contains("weather");
+  const s = d.defaultView.getComputedStyle(d.getElementById(wx ? "wx" : "stage"));
+  const image = live ? "none" : s.backgroundImage, color = live ? "#c4101f" : s.backgroundColor;
+  if (f.backgroundImage !== image) f.backgroundImage = image;
+  if (f.backgroundColor !== color) f.backgroundColor = color;
+}
+setInterval(fill, 1000); sign.addEventListener("load", () => setTimeout(fill, 600));
+
+// Buttons appear on a tap or mouse move, then get out of the way.
+let hide = null;
+function show() { bar.classList.remove("off"); clearTimeout(hide); hide = setTimeout(() => bar.classList.add("off"), 3500); }
+if (inApp) {
+  const s = document.createElement("span"); s.textContent = "Tap for full screen"; bar.append(s);
+} else {
+  const a = document.createElement("a"); a.href = "/"; a.textContent = "Back"; bar.append(a);
+  if (document.fullscreenEnabled) {
+    const b = document.createElement("button"); b.textContent = "Full screen"; bar.append(b);
+    b.onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+    document.addEventListener("fullscreenchange", () => { b.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; });
+  }
+  addEventListener("pointermove", show); addEventListener("pointerdown", show); addEventListener("keydown", show);
+}
+show();
+</script>
+</body>
+</html>

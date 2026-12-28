@@ -25,16 +25,16 @@ AUTO = {"mode": "auto"}
 DEFAULT_CONFIG = {"sleepIdle": True, "streamers": [], "rev": 0,
                   "weather": weather.default_weather(), "nightshift": nightshift.default_night()}
 PREVIEW = {"k": nightshift.NORMAL_K, "until": 0.0}   # strength slider on the config page
-AWAKE = {"awake": True, "t": 0.0}   # last report from the sign page (in memory only)
+AWAKE = {"awake": True, "live": False, "t": 0.0}   # last report from the sign page (in memory only)
 NET_HELPER = "/usr/local/sbin/doorsign-net"   # root helper, called through sudo
 MAX_BODY = 256 * 1024
 # the only files this server hands out; config.json and friends hold passwords and stay private
 PAGES = {"/": "control.html", "/control.html": "control.html", "/onair.html": "onair.html",
          "/config": "config.html", "/config.html": "config.html", "/network": "config.html",   # /network is the old address
-         "/themes": "themes.html", "/themes.html": "themes.html"}
+         "/themes": "themes.html", "/themes.html": "themes.html", "/view": "view.html", "/view.html": "view.html"}
 # what the sign page may load: itself, and OBS over ws://
 SIGN_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'")
+            "img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; frame-ancestors 'self'")
 
 
 def write_json(path, obj):
@@ -262,13 +262,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(PAGES[path])
         if path == "/state":
             if "awake" in q and self._local():     # the sign reports in with the same request
-                AWAKE["awake"], AWAKE["t"] = q["awake"][0] != "0", time.time()
+                AWAKE["awake"], AWAKE["live"], AWAKE["t"] = q["awake"][0] != "0", q.get("live") == ["1"], time.time()
             s = dict(load_state())
             cfg = load_config()
             s["cfgRev"] = cfg["rev"]
             s["weatherNow"] = weather_now(cfg)
             s["tiktok"] = TT.live_map()
             s["theme"] = TH.state()
+            s["signLive"] = AWAKE["live"] and time.time() - AWAKE["t"] < 30     # for mirrors (/view)
             try:
                 s["uiRev"] = int(os.path.getmtime(os.path.join(ROOT, "onair.html")))
             except OSError:

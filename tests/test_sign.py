@@ -74,7 +74,7 @@ class Phone:
 
 class Pages(unittest.TestCase):
     def test_pages_and_private_files(self):
-        for p in ("/", "/config", "/config/", "/network", "/themes", "/onair.html"):
+        for p in ("/", "/config", "/config/", "/network", "/themes", "/view", "/onair.html"):
             self.assertEqual(call(p)[0], 200, p)
         call("/api/config", {"streamers": []})
         for p in ("/config.json", "/config.json.bak", "/state.json", "/themes.json", "/server.py", "/themes/x", "/../server.py", "/theme/../themes.json", "/__pycache__"):
@@ -94,6 +94,16 @@ class Pages(unittest.TestCase):
         with Phone():
             call("/state?awake=1")
         self.assertFalse(call("/awake")[1]["awake"], "a phone looking at the page must not wake the sign")
+
+    def test_mirrors_follow_the_sign(self):
+        call("/state?awake=1&live=1")
+        with Phone():
+            self.assertTrue(call("/state")[1]["signLive"])
+            call("/state?awake=1&live=0")                 # a phone can't speak for the sign
+            self.assertTrue(call("/state")[1]["signLive"])
+        server.AWAKE["t"] -= 60                           # the sign went quiet
+        self.assertFalse(call("/state")[1]["signLive"])
+        call("/state?awake=1&live=0")
 
     def test_bad_bodies(self):
         self.assertEqual(call("/set", [1])[0], 400)

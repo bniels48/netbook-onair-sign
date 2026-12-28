@@ -21,7 +21,8 @@ Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686,
 - **Moon and northern lights:** the moon phase is calculated locally. The aurora uses NOAA's Kp index (current estimate plus the next 24 hours), judged for your ZIP's geomagnetic latitude: green = should be visible (clouds aside), yellow = faint and low in the north, red = not visible. Both can be switched off in settings; the thresholds are constants at the top of the aurora section in `weather.py`.
 - **Weather schedule:** by default the weather shows all the time (untick "Show the weather" to turn it off). Add one or more time windows (with days of the week) to limit it; outside them, with nothing live and no message, the screen sleeps.
 - **Phone control page** (`http://doorsign.local/`): set or clear a status message and its timer.
-- **iPhone and iPad app:** [doorsign-ios](https://github.com/bniels48/doorsign-ios) wraps the three phone pages in an app with tabs.
+- **View now** (`http://doorsign.local/view`): an exact live copy of the sign's screen on any phone, tablet or PC, for a quick look or as a desk display.
+- **iPhone and iPad app:** [doorsign-ios](https://github.com/bniels48/doorsign-ios) puts these pages in an app with tabs, and keeps the screen on while you use it as a desk display.
 - **Settings page** (`http://doorsign.local/config`): streamers, OBS addresses and passwords, TikTok names, weather (ZIP, units, schedule), screen sleep, plus Wi-Fi and Ethernet. Ethernet changes use a router-style "Keep these settings?" countdown and roll back by themselves if you don't confirm, so a typo can't lock you out.
 - **Hands-off:** auto-login, Firefox kiosk that restarts itself and never shows restore/crash prompts after a power cut, screen sleep via a small watcher.
 
@@ -52,6 +53,7 @@ The control and settings pages have **no login** and use plain HTTP, so Wi-Fi an
 | `control.html` | Phone control page (status messages and timer) |
 | `config.html` | Settings page: streamers, weather, screen, Wi-Fi, Ethernet |
 | `themes.html` | Theme chooser |
+| `view.html` | Live copy of the sign for other screens |
 | `server.py` | Tiny Python web server: pages, status, settings, network API |
 | `themes.py` | Theme repositories: download, check, install, switch |
 | `weather.py` | Weather fetching, gear advice, summary and schedule logic |
