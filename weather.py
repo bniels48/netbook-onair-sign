@@ -31,6 +31,7 @@ DEFAULT_WEATHER = {
     "sun": True,
     "anim": True,
     "hourly": True,
+    "facing": 219,                  # compass heading you face when looking at the sign (degrees)
     "aurora": True,
     "windows": [],                  # no windows = show the weather at all times
 }
@@ -72,6 +73,13 @@ def _hhmm(v, default):
     return "%02d:%s" % (int(m.group(1)), m.group(2)) if m else default
 
 
+def _facing(v):
+    try:
+        return int(round(float(v))) % 360
+    except (TypeError, ValueError):
+        return 219
+
+
 def clean_config(w):
     """Validate the weather settings that came from the config page."""
     w = w if isinstance(w, dict) else {}
@@ -86,7 +94,7 @@ def clean_config(w):
         windows.append({"days": days, "start": _hhmm(x.get("start"), "06:00"), "end": _hhmm(x.get("end"), "22:00")})
     units = "C" if str(w.get("units", "F")).upper() == "C" else "F"
     return {"enabled": bool(w.get("enabled", False)), "zip": z if ZIP_RE.match(z) else "", "units": units,
-            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "anim": bool(w.get("anim", True)), "hourly": bool(w.get("hourly", True)), "aurora": bool(w.get("aurora", True)), "windows": windows}
+            "moon": bool(w.get("moon", True)), "sun": bool(w.get("sun", True)), "anim": bool(w.get("anim", True)), "hourly": bool(w.get("hourly", True)), "facing": _facing(w.get("facing")), "aurora": bool(w.get("aurora", True)), "windows": windows}
 
 
 def _mins(s):
@@ -249,7 +257,8 @@ def make_view(raw, place, zip_code, now_ts, fetched, units="F"):
         "current": {"temp": T(c["temperature_2m"]), "feels": T(c["apparent_temperature"]),
                     "kind": kind(code), "name": NAMES.get(code, ""), "isDay": bool(c.get("is_day", 1)),
                     "intensity": intensity(code), "daypart": daypart(d["sunrise"][0], d["sunset"][0], now),
-                    "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "humidity": c.get("relative_humidity_2m"), "baro": baro},
+                    "wind": round(c["wind_speed_10m"] * 1.609) if metric else round(c["wind_speed_10m"]), "windDir": (round(c["wind_direction_10m"]) % 360) if c.get("wind_direction_10m") is not None else None,
+                    "humidity": c.get("relative_humidity_2m"), "baro": baro},
         "hi": T(hi), "lo": T(lo), "summary": summary, "gear": gear, "days": days,
         "hours": hourly_view(c, h, T),
         "sunrise": _clock(d["sunrise"][i]), "sunset": _clock(d["sunset"][i]),
@@ -438,7 +447,7 @@ def lookup_zip(z):
 
 
 FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
-            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day,relative_humidity_2m,pressure_msl"
+            "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day,relative_humidity_2m,pressure_msl,wind_direction_10m"
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_min,"
             "precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,sunrise,sunset"
             "&hourly=precipitation_probability,weather_code,pressure_msl,temperature_2m,is_day&past_hours=6"
@@ -577,6 +586,7 @@ class Fetcher(threading.Thread):
         w = self.get_config()["weather"]
         v = make_view(self.raw, self.place, self.zip, now_ts, self.t, w.get("units", "F"))
         v["anim"] = bool(w.get("anim", True))
+        v["facing"] = _facing(w.get("facing"))
         if not w.get("hourly", True):
             v["hours"] = None
         if not w.get("sun", True):

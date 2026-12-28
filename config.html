@@ -85,6 +85,7 @@
     <div class="row"><input type="checkbox" id="wxon"><span>Show the weather</span></div>
     <div class="row"><input type="checkbox" id="wxanim" checked><span>Animated background (clouds, rain, snow, stars; changes gently every few seconds)</span></div>
     <div class="row"><input type="checkbox" id="wxhourly" checked><span>Show the next few hours</span></div>
+    <div class="row"><span>Compass heading you face when looking at the sign</span><input type="number" id="wxface" min="0" max="359" step="1" style="width:5em" value="219"><span class="dim">° (219 = SW). The wind arrow is drawn relative to this.</span></div>
     <div class="row"><input type="checkbox" id="wxsun" checked><span>Show sunrise, sunset and daylight length</span></div>
     <div class="row"><input type="checkbox" id="wxmoon" checked><span>Show the moon phase</span></div>
     <div class="row"><input type="checkbox" id="wxaur" checked><span>Show the northern lights forecast</span></div>
@@ -443,6 +444,7 @@ function renderCfg() {
   $("wxunits").value = cfg.weather.units === "C" ? "C" : "F";
   $("wxanim").checked = cfg.weather.anim !== false;
   $("wxhourly").checked = cfg.weather.hourly !== false;
+  $("wxface").value = cfg.weather.facing === undefined ? 219 : cfg.weather.facing;
   $("wxsun").checked = cfg.weather.sun !== false;
   $("wxmoon").checked = cfg.weather.moon !== false;
   $("wxaur").checked = cfg.weather.aurora !== false;
@@ -497,7 +499,7 @@ async function saveCfg() {
       sleepIdle: $("sl").checked,
       streamers: cfg.streamers,
       nightshift: { enabled: $("nson").checked, kelvin: parseInt($("nsk").value, 10) },
-      weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, anim: $("wxanim").checked, hourly: $("wxhourly").checked, sun: $("wxsun").checked, moon: $("wxmoon").checked, aurora: $("wxaur").checked, windows: cfg.weather.windows },
+      weather: { enabled: $("wxon").checked, zip, units: $("wxunits").value, anim: $("wxanim").checked, hourly: $("wxhourly").checked, facing: parseInt($("wxface").value, 10), sun: $("wxsun").checked, moon: $("wxmoon").checked, aurora: $("wxaur").checked, windows: cfg.weather.windows },
     });
     cfg = c; renderCfg();
     setCMsg("Saved. The sign is reloading.", "ok");

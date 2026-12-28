@@ -54,6 +54,9 @@
   .baro.rising { color: #a8f0b8; } .baro.falling { color: #ffd88a; }
   #wxFeels { flex: 1; min-width: 0; text-align: left; font-size: 2.6vh; font-weight: 400; line-height: 1.3; padding-left: 2.5vw; border-left: 2px solid rgba(255,255,255,.25); white-space: nowrap; }
   #wxFeels div { overflow: visible; }
+  #wxFeels b { font-weight: 800; }
+  #wxFeels .sm { font-size: .5em; font-weight: 400; opacity: .95; }
+  #wxFeels .wdir { width: .85em; height: .85em; vertical-align: -.12em; margin-left: .15em; }
   #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 3.8vh; font-weight: 700; }
   #wxHL b { font-size: 2.2vh; font-weight: 700; opacity: .85; margin-right: .6vw; letter-spacing: .08em; }
   #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.1vh 4vw 1.3vh; text-align: center; }
@@ -216,17 +219,31 @@ function renderWeather() {
   const u = document.createElement("span"); u.className = "u"; u.textContent = v.units.temp; $("wxTemp").append(u);
   $("wxCond").textContent = v.current.name;
   const fl = $("wxFeels"); fl.textContent = "";
-  const line = t => { const d = document.createElement("div"); d.textContent = t; fl.append(d); return d; };
-  line("Feels like " + v.current.feels + "\u00B0");
-  line("Wind " + v.current.wind + " " + v.units.wind);
+  const row = () => { const d = document.createElement("div"); fl.append(d); return d; };
+  const big = (d, t) => { const e = document.createElement("b"); e.textContent = t; d.append(e); return e; };
+  const sm = (d, t) => { const e = document.createElement("span"); e.className = "sm"; e.textContent = t; d.append(e); return e; };
+  let r = row(); big(r, v.current.feels + "\u00B0"); sm(r, " feels like");
+  r = row(); big(r, String(v.current.wind)); sm(r, " " + v.units.wind + " wind");
+  const wd = v.current.windDir;
+  if (wd !== null && wd !== undefined) {
+    const card = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wd / 45) % 8];
+    sm(r, " " + card + " ");
+    // arrow = where the wind is blowing TO, drawn relative to the way you face the sign (up = away from you, into the wall)
+    const ang = ((wd + 180 - (v.facing === undefined ? 219 : v.facing)) % 360 + 360) % 360;
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg"); svg.setAttribute("class", "wdir"); svg.setAttribute("viewBox", "-12 -12 24 24");
+    const g = document.createElementNS(ns, "g"); g.setAttribute("transform", "rotate(" + ang + ")");
+    const p = document.createElementNS(ns, "path"); p.setAttribute("d", "M0 -10 L7 2 H2.6 V10 H-2.6 V2 H-7 Z"); p.setAttribute("fill", "currentColor");
+    g.append(p); svg.append(g); r.append(svg);
+    r.title = "wind from " + wd + "\u00B0 (" + card + ")";
+  }
   const bz = v.current.baro;
   if (bz) {
     const arrow = { "rapid-rising": "\u2191", rising: "\u2197", steady: "\u2192", falling: "\u2198", "rapid-falling": "\u2193" }[bz.trend] || "";
     const word = { "rapid-rising": "rising fast", rising: "rising", steady: "steady", falling: "falling", "rapid-falling": "falling fast" }[bz.trend] || "";
-    const b = document.createElement("span"); b.className = "baro " + (bz.trend || "").replace("rapid-", "");
-    b.textContent = bz.value + " " + bz.unit + (arrow ? " " + arrow : "");
-    b.title = word;
-    const pd = document.createElement("div"); pd.append(b); fl.append(pd);
+    r = row(); const b = big(r, bz.value + (arrow ? " " + arrow : ""));
+    b.className = "baro " + (bz.trend || "").replace("rapid-", ""); b.title = word;
+    sm(r, " " + bz.unit);
   }
   { const px = Math.round(window.innerHeight * 0.026); fit($("wxFeels"), px, 11, px * 1.3 * 3 + 4, 0); }
   $("wxHi").textContent = " " + v.hi + "\u00B0"; $("wxLo").textContent = " " + v.lo + "\u00B0";
