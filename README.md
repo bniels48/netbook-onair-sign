@@ -1,6 +1,6 @@
 # netbook-onair-sign
 
-Turn an old netbook into a wall- or door-mounted **ON AIR** sign. When a streamer goes live in OBS or on TikTok, the screen lights up with a pulsing red frame: "On Air" across the top and "Do Not Disturb" along the bottom, with the weather still running inside. When nobody is live and no status is set, it shows a weather display during the hours you choose, and otherwise the screen turns itself off.
+Turn an old netbook into a wall- or door-mounted **ON AIR** sign. When a streamer goes live in OBS or on TikTok, the screen lights up with a red frame that pulses to catch the eye: "On Air" across the top and "Do Not Disturb" along the bottom, with the weather still running inside. When nobody is live and no status is set, it shows a weather display during the hours you choose, and otherwise the screen turns itself off.
 
 Built and tested on an Acer Aspire One (Atom, ~1 GB RAM) running Debian 12 i686, so it is happy on very weak hardware.
 

@@ -18,10 +18,15 @@
   body.live .strip { visibility: visible; }
   body.live:not(.weather) .strip.top { visibility: hidden; }          /* no weather to show: the title is big in the middle instead */
   body.live.weather #stage { visibility: hidden; }                     /* only red shows around rounded corners */
-  body.live #frame { background-color: var(--red); animation: pulse 3s infinite; }
+  body.live #frame { background-color: var(--red); }
   body.live #wx { transform: scale(.8534); overflow: hidden; }
-  /* steps, not a smooth fade: a smooth one repaints 60 times a second, which is hard on a CPU this small */
-  @keyframes pulse { 0%,100% { background-color: var(--red); animation-timing-function: steps(4); } 50% { background-color: var(--red-dim, #7a0a17); animation-timing-function: steps(4); } }
+  /* The pulse. The netbook redraws the whole screen for every change of shade, however small, and a CSS animation kept its
+     CPU at 100 %. So the sign changes shade from a timer, sparingly (see pulse() below); mirrors on faster devices
+     (/view) get a smooth one. */
+  body.live.p1 #frame { background-color: color-mix(in srgb, var(--red) 62%, var(--red-dim, #7a0a17)); }
+  body.live.p2 #frame { background-color: var(--red-dim, #7a0a17); }
+  body.live.smooth #frame { animation: pulse 3s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { background-color: var(--red); } 50% { background-color: var(--red-dim, #7a0a17); } }
   #idle { text-align: center; color: #6b7280; }
   #idle h1 { font-size: clamp(28px, 8vh, 72px); font-weight: 300; }
   #idle p { margin-top: .6em; font-size: 14px; opacity: .6; }
@@ -203,6 +208,24 @@ async function sha256b64(str) {
 }
 
 let awake = true;
+
+// Three full pulses when the frame appears, to catch the eye; after that it is solid red with one blink every 15 s.
+const PULSE = [["p1", 1000], ["p2", 1000], ["p1", 1000], ["", 1000]], BLINK = [["", 14000], ["p2", 1000]];
+let pulseTimer = 0, pulsing = false;
+function pulse(on) {
+  if (VIEW) { document.body.classList.toggle("smooth", on); return; }
+  if (on === pulsing) return;
+  pulsing = on; clearTimeout(pulseTimer);
+  const shade = s => ["p1", "p2"].forEach(c => document.body.classList.toggle(c, c === s));
+  shade("");
+  if (!on) return;
+  const steps = [...PULSE, ...PULSE, ...PULSE];
+  const next = () => {
+    if (!steps.length) steps.push(...BLINK);
+    const [s, ms] = steps.shift(); shade(s); pulseTimer = setTimeout(next, ms);
+  };
+  pulseTimer = setTimeout(next, 600);
+}
 
 // Shrink text until every word fits inside its box (nothing runs off the screen). Works for centered text,
 // where overflow spills off both sides and scrollWidth can't see it.
@@ -526,6 +549,7 @@ function render() {
   bg.sync(showWx, wx);
   if (!VIEW) signLive = live;                  // passed on with the next poll
   document.body.classList.toggle("live", live || !!manual);
+  pulse(live || !!manual);
   document.body.classList.toggle("manual", !!manual);
   document.getElementById("title").textContent = document.getElementById("bigmsg").textContent = manual ? manual.title : "On Air";
   document.getElementById("footer").textContent = manual ? manual.footer : "Do Not Disturb";
