@@ -46,13 +46,14 @@
   #wxHead { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: .9vh 3vw 1vh; display: flex; flex-direction: column; gap: .5vh; }
   #wxTop { display: flex; justify-content: space-between; align-items: baseline; font-size: 2.2vh; font-weight: 600; white-space: nowrap; gap: 2vw; }
   #wxPlace { font-size: 2.7vh; font-weight: 800; letter-spacing: .02em; }
-  #wxHero { display: flex; align-items: center; justify-content: center; gap: 3vw; }
+  #wxHero { display: flex; align-items: center; justify-content: flex-start; gap: 2vw; }
   #wxIcon { width: 9.5vh; height: 9.5vh; flex: none; }
   #wxTemp { font-size: 9.5vh; font-weight: 200; line-height: 1; letter-spacing: -.02em; }
   #wxTemp .u { font-size: 5vh; font-weight: 300; opacity: .65; vertical-align: top; margin-left: .6vw; position: relative; top: 1.2vh; }
   #wxCond { text-align: center; font-size: 3.4vh; font-weight: 700; }
   .baro.rising { color: #a8f0b8; } .baro.falling { color: #ffd88a; }
-  #wxFeels { text-align: center; font-size: 2.6vh; font-weight: 600; margin-top: .3vh; }
+  #wxFeels { flex: 1; min-width: 0; text-align: left; font-size: 2.6vh; font-weight: 600; line-height: 1.3; padding-left: 2.5vw; border-left: 2px solid rgba(255,255,255,.25); white-space: nowrap; }
+  #wxFeels div { overflow: visible; }
   #wxHL { display: flex; justify-content: center; gap: 8vw; font-size: 3.8vh; font-weight: 700; }
   #wxHL b { font-size: 2.2vh; font-weight: 700; opacity: .85; margin-right: .6vw; letter-spacing: .08em; }
   #wxSum { background: rgba(0,0,0,.22); border-radius: 2.2vh; padding: 1.1vh 4vw 1.3vh; text-align: center; }
@@ -104,13 +105,13 @@
   <canvas id="wxBg"></canvas>
   <div id="wxHead">
     <div id="wxTop"><span id="wxPlace"></span><span id="wxTime"></span></div>
-    <div id="wxHero"><svg id="wxIcon"><use href="#i-clear-day"/></svg><div id="wxTemp"></div></div>
-    <div><div id="wxCond"></div><div id="wxFeels"></div></div>
+    <div id="wxHero"><svg id="wxIcon"><use href="#i-clear-day"/></svg><div id="wxTemp"></div><div id="wxFeels"></div></div>
+    <div id="wxCond"></div>
     <div id="wxHL"><span><b>HIGH</b><span id="wxHi"></span></span><span><b>LOW</b><span id="wxLo"></span></span></div>
   </div>
   <div id="wxSum"><div id="wxLabel"></div><div id="wxSumText"></div><div id="wxGear"></div></div>
-  <div id="wxHours"></div>
   <div id="wxSky"></div>
+  <div id="wxHours"></div>
   <div id="wxDays"></div>
 </div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -215,7 +216,10 @@ function renderWeather() {
   $("wxTemp").textContent = v.current.temp + "\u00B0";
   const u = document.createElement("span"); u.className = "u"; u.textContent = v.units.temp; $("wxTemp").append(u);
   $("wxCond").textContent = v.current.name;
-  $("wxFeels").textContent = "Feels like " + v.current.feels + "\u00B0  \u00B7  Wind " + v.current.wind + " " + v.units.wind;
+  const fl = $("wxFeels"); fl.textContent = "";
+  const line = t => { const d = document.createElement("div"); d.textContent = t; fl.append(d); return d; };
+  line("Feels like " + v.current.feels + "\u00B0");
+  line("Wind " + v.current.wind + " " + v.units.wind);
   const bz = v.current.baro;
   if (bz) {
     const arrow = { "rapid-rising": "\u2191", rising: "\u2197", steady: "\u2192", falling: "\u2198", "rapid-falling": "\u2193" }[bz.trend] || "";
@@ -223,9 +227,9 @@ function renderWeather() {
     const b = document.createElement("span"); b.className = "baro " + (bz.trend || "").replace("rapid-", "");
     b.textContent = bz.value + " " + bz.unit + (arrow ? " " + arrow : "");
     b.title = word;
-    $("wxFeels").append("  \u00B7  ", b);
+    const pd = document.createElement("div"); pd.append(b); fl.append(pd);
   }
-  { const px = Math.round(window.innerHeight * 0.026); fit($("wxFeels"), px, 11, px * 1.5, 0); }
+  { const px = Math.round(window.innerHeight * 0.026); fit($("wxFeels"), px, 11, px * 1.3 * 3 + 4, 0); }
   $("wxHi").textContent = " " + v.hi + "\u00B0"; $("wxLo").textContent = " " + v.lo + "\u00B0";
   $("wxLabel").textContent = v.label.toUpperCase();
   $("wxSumText").textContent = v.summary;
