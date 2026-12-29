@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+"""Root helper: panel brightness on the Acer Aspire One AOA150.
+
+    doorsign-backlight get          prints 0-9
+    doorsign-backlight set 0-9
+
+On this netbook the graphics chip's backlight control (/sys/class/backlight/intel_backlight) does nothing: the panel follows
+register 0x51 of the embedded controller ("BLVL" in the firmware's tables, the one the Fn keys change). Debian's kernel has no
+interface to it, so this speaks the controller's standard ACPI handshake on ports 0x62/0x66. It can write that one register
+and nothing else, and refuses to run on any other model."""
+import fcntl
+import os
+import sys
+import time
+
+DATA, CMD, REG, TOP = 0x62, 0x66, 0x51, 9
+OUT_FULL, IN_FULL = 1, 2
+
+
+def model():
+    try:
+        with open("/sys/class/dmi/id/sys_vendor") as v, open("/sys/class/dmi/id/product_name") as p:
+            return v.read().strip(), p.read().strip()
+    except OSError:
+        return "", ""
+
+
+class EC:
+    def __init__(self):
+        self.fd = os.open("/dev/port", os.O_RDWR)
+
+    def inb(self, p):
+        return os.pread(self.fd, 1, p)[0]
+
+    def outb(self, p, v):
+        os.pwrite(self.fd, bytes([v]), p)
+
+    def wait(self, mask, want):
+        end = time.monotonic() + 0.3
+        while self.inb(CMD) & mask != want:
+            if time.monotonic() > end:
+                raise TimeoutError("the embedded controller isn't answering")
+
+    def read(self):
+        self.wait(OUT_FULL | IN_FULL, 0)
+        self.outb(CMD, 0x80)
+        self.wait(IN_FULL, 0)
+        self.outb(DATA, REG)
+        self.wait(IN_FULL, 0)
+        self.wait(OUT_FULL, OUT_FULL)
+        return self.inb(DATA)
+
+    def write(self, level):
+        self.wait(OUT_FULL | IN_FULL, 0)
+        self.outb(CMD, 0x81)
+        self.wait(IN_FULL, 0)
+        self.outb(DATA, REG)
+        self.wait(IN_FULL, 0)
+        self.outb(DATA, level)
+        self.wait(IN_FULL, 0)
+
+
+def main(a):
+    if not (a == ["get"] or (len(a) == 2 and a[0] == "set" and a[1] in list("0123456789"))):
+        sys.exit("usage: doorsign-backlight get | set 0-9")
+    if model() != ("Acer", "AOA150"):
+        sys.exit("only for the Acer Aspire One AOA150")
+    with open("/run/doorsign-backlight.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        ec = EC()
+        for attempt in range(3):
+            try:
+                now = ec.read()
+                if now > TOP:
+                    raise ValueError("unexpected level %d" % now)      # not the register we think it is: hands off
+                if a[0] == "set" and now != int(a[1]):
+                    ec.write(int(a[1]))
+                    now = ec.read()
+                    if now != int(a[1]):
+                        raise ValueError("the level didn't change")
+                print(now)
+                return
+            except (TimeoutError, ValueError) as e:
+                err = str(e)
+                time.sleep(0.1)
+        sys.exit(err)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -30,6 +30,10 @@ ETHIF=$(ls /sys/class/net | grep -E '^(en|eth)' | head -1)
 mkdir -p /var/lib/doorsign-net && chmod 700 /var/lib/doorsign-net
 echo "$U ALL=(root) NOPASSWD: /usr/local/sbin/doorsign-net" > /etc/sudoers.d/doorsign-net
 chmod 440 /etc/sudoers.d/doorsign-net
+# the Aspire One AOA150's panel only listens to its embedded controller; this helper refuses to run on anything else
+install -m 755 -o root -g root doorsign-backlight /usr/local/sbin/doorsign-backlight
+echo "$U ALL=(root) NOPASSWD: /usr/local/sbin/doorsign-backlight" > /etc/sudoers.d/doorsign-backlight
+chmod 440 /etc/sudoers.d/doorsign-backlight
 
 # --- let the sign's user set the backlight (brightness slider on the settings page) ---
 usermod -aG video "$U"

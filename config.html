@@ -482,6 +482,7 @@ async function sendBl(save) {
 function showBl(r, sent) {
   $("bl").disabled = !r.ok;
   if (!r.ok) { $("blv").textContent = "not available"; $("blinfo").textContent = r.error || ""; return; }
+  $("bl").min = r.min; $("bl").step = r.step;
   if (!sent) { $("bl").value = r.percent; $("blv").textContent = r.percent + "%"; }
 }
 $("bl").addEventListener("input", () => sendBl(false));

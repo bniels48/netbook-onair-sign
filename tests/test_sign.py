@@ -201,7 +201,7 @@ class Brightness(unittest.TestCase):
             with open(os.path.join(d, n), "w") as f:
                 f.write(v)
         level = lambda: int(open(os.path.join(d, "brightness")).read())
-        server.BL.sys = os.path.join(TMP, "nothing")
+        server.BL.ec, server.BL.sys = False, os.path.join(TMP, "nothing")
         self.assertFalse(call("/api/brightness")[1]["ok"])
         server.BL.sys = os.path.join(TMP, "bl")
         self.assertEqual(call("/api/brightness")[1]["percent"], 100)
@@ -211,12 +211,41 @@ class Brightness(unittest.TestCase):
         self.assertEqual(call("/api/brightness", {"percent": -40, "save": True})[1]["percent"], 5)
         self.assertGreater(level(), 0, "never fully dark")
         call("/api/brightness", {"percent": 100})
-        again = server.brightness.Backlight(TMP, server.BL.sys)
+        again = server.brightness.Backlight(TMP, server.BL.sys, controller=False)
         again.start()
         self.assertEqual(again.view()["percent"], 5, "back after a restart")
         self.assertEqual(call("/api/brightness", {"percent": "x"})[0], 400)
         server.BL.percent = None
         self.assertEqual(call("/api/brightness")[1]["percent"], 5, "read back from the panel")
+
+    def test_aspire_one_controller(self):
+        level, log = [9], []
+
+        def run(*a):
+            log.append(a)
+            if a[0] == "set":
+                level[0] = int(a[1])
+            return level[0]
+        b = server.brightness.Backlight(tempfile.mkdtemp(dir=TMP), controller=True, run=run)
+        self.assertEqual(b.view(), {"ok": True, "percent": 100, "min": 10, "step": 10})
+        for p, want in ((0, 0), (10, 0), (54, 4), (60, 5), (100, 9), (900, 9)):
+            b.set(p)
+            self.assertEqual(level[0], want, p)
+        b.set(30, save=True)
+        level[0] = 9
+        b.start()
+        self.assertEqual(level[0], 2)
+
+        def broken(*a):
+            raise OSError("no answer")
+        b.run = broken
+        self.assertEqual(b.view(), {"ok": False, "error": "no answer"})
+
+    def test_helper_only_takes_levels(self):
+        import subprocess
+        for a in ([], ["set"], ["set", "10"], ["set", "-1"], ["set", "9", "1"], ["set", ""], ["get", "x"], ["set", "1"]):
+            r = subprocess.run([sys.executable, os.path.join(SRC, "doorsign-backlight"), *a], capture_output=True)
+            self.assertNotEqual(r.returncode, 0, a)
 
 
 class Clock(unittest.TestCase):

@@ -355,8 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(BL.set(body.get("percent"), save=bool(body.get("save"))))
             except (TypeError, ValueError):
                 return self._json({"error": "bad request"}, 400)
-            except OSError:
-                return self._json(BL.view())
+            except (OSError, subprocess.SubprocessError) as e:
+                return self._json({"ok": False, "error": str(e)})
 
         if path == "/set":
             if body.get("mode") == "manual":
